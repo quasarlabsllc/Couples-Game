@@ -1,0 +1,1134 @@
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { Pool } = require('pg');
+const { DECKS, TYPES, GAMES, SHELVES, SIPS_GAMES, LABELS, AVATARS, COLORS } = require('./decks');
+const C = require('./couple');
+
+if (!process.env.DATABASE_URL) {
+  console.error('Set DATABASE_URL to your Neon connection string first.');
+  process.exit(1);
+}
+
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5, ssl: { rejectUnauthorized: true } });
+const PORT = process.env.PORT || 3000;
+const PUBLIC = path.join(__dirname, 'public');
+const MODE_IDS = Object.keys(DECKS);
+const LANGS = ['en', 'pt'];
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const CARD_INDEX = {};
+for (const pack of MODE_IDS) {
+  for (const c of DECKS[pack]) CARD_INDEX[c.id] = { ...c, mode: pack, type: TYPES[pack] };
+}
+
+class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+const fail = (status, message) => { throw new HttpError(status, message); };
+
+function randomCode(len) {
+  let out = '';
+  for (const b of crypto.randomBytes(len)) out += CODE_CHARS[b % CODE_CHARS.length];
+  return out;
+}
+
+function send(res, status, body) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(body));
+}
+
+function readJson(req) {
+  // Vercel may have parsed the body already
+  if (req.body !== undefined && req.body !== null && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return Promise.resolve(req.body);
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', (chunk) => {
+      data += chunk;
+      if (data.length > 120000) { req.destroy(); reject(new HttpError(413, 'Request too large')); }
+    });
+    req.on('end', () => {
+      if (!data) return resolve({});
+      try { resolve(JSON.parse(data)); } catch { reject(new HttpError(400, 'Invalid JSON')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function cleanText(s) {
+  return typeof s === 'string' ? s.trim().slice(0, 280) : '';
+}
+
+function normalize(s) {
+  return String(s || '')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function publicUser(u) {
+  return {
+    id: u.id, name: u.name, avatar: u.avatar, color: u.color, lang: u.lang, friendCode: u.friend_code,
+    photo: u.photo && u.use_photo !== false ? u.photo : null, username: u.username || null,
+  };
+}
+// the signed-in player's own view: also includes the saved photo (even when an emoji is showing) and account info
+function selfUser(u) {
+  return { ...publicUser(u), savedPhoto: u.photo || null, usePhoto: u.use_photo !== false, email: u.email || null, hasAccount: !!u.password_hash };
+}
+
+/* ---------- accounts: passwords and email codes ---------- */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const USERNAME_RE = /^[A-Za-z0-9_]{3,20}$/;
+// Email confirmation turns on when an email provider (Resend) is configured. Without one, codes print to the server log.
+const VERIFY_REQUIRED = !!process.env.RESEND_API_KEY;
+
+function hashPassword(pw) {
+  const salt = crypto.randomBytes(16);
+  return salt.toString('hex') + ':' + crypto.scryptSync(pw, salt, 32).toString('hex');
+}
+function checkPassword(pw, stored) {
+  const [salt, hash] = String(stored || '').split(':');
+  if (!salt || !hash) return false;
+  const test = crypto.scryptSync(String(pw), Buffer.from(salt, 'hex'), 32);
+  return crypto.timingSafeEqual(test, Buffer.from(hash, 'hex'));
+}
+const hashCode = (email, kind, code) => crypto.createHash('sha256').update(`${email.toLowerCase()}|${kind}|${code}`).digest('hex');
+
+async function sendEmail(to, subject, text) {
+  if (!process.env.RESEND_API_KEY) { console.log(`[email to ${to}] ${subject}: ${text}`); return; }
+  try {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: process.env.EMAIL_FROM || 'Between Us <no-reply@example.com>', to: [to], subject, text }),
+    });
+    if (!r.ok) console.error('Email failed', r.status, await r.text());
+  } catch (e) { console.error('Email failed', e.message); }
+}
+
+async function sendCode(email, kind) {
+  const code = String(crypto.randomInt(100000, 1000000));
+  await pool.query(
+    `INSERT INTO auth_codes (email, kind, code_hash, expires_at, attempts) VALUES ($1, $2, $3, now() + interval '15 minutes', 0)
+     ON CONFLICT (email, kind) DO UPDATE SET code_hash = $3, expires_at = now() + interval '15 minutes', attempts = 0`,
+    [email.toLowerCase(), kind, hashCode(email, kind, code)]);
+  const what = kind === 'reset' ? 'reset your password' : 'confirm your email';
+  await sendEmail(email, `Your Between Us code: ${code}`, `Use this code to ${what}: ${code}\n\nIt expires in 15 minutes. If you did not ask for it, ignore this email.`);
+}
+
+async function checkCode(email, kind, code) {
+  const { rows } = await pool.query('SELECT * FROM auth_codes WHERE email = $1 AND kind = $2', [email.toLowerCase(), kind]);
+  const row = rows[0];
+  if (!row || new Date(row.expires_at) < new Date()) fail(400, 'That code expired. Ask for a new one.');
+  if (row.attempts >= 5) fail(429, 'Too many tries. Ask for a new code.');
+  if (row.code_hash !== hashCode(email, kind, String(code || '').trim())) {
+    await pool.query('UPDATE auth_codes SET attempts = attempts + 1 WHERE email = $1 AND kind = $2', [email.toLowerCase(), kind]);
+    fail(400, 'That code is not right.');
+  }
+  await pool.query('DELETE FROM auth_codes WHERE email = $1 AND kind = $2', [email.toLowerCase(), kind]);
+}
+
+function cleanCredentials(body) {
+  const email = String(body.email ?? '').trim();
+  const username = String(body.username ?? '').trim();
+  const password = String(body.password ?? '');
+  if (!EMAIL_RE.test(email) || email.length > 120) fail(400, 'Enter a valid email');
+  if (!USERNAME_RE.test(username)) fail(400, 'Username: 3 to 20 letters, numbers or _');
+  if (password.length < 8 || password.length > 100) fail(400, 'Password must be at least 8 characters');
+  return { email, username, password };
+}
+
+async function newSession(res, status, user) {
+  return send(res, status, { token: user.token, user: selfUser(user) });
+}
+
+function cleanProfile(body, partial) {
+  const out = {};
+  const want = (k) => !partial || body[k] !== undefined;
+  if (want('name')) {
+    const name = String(body.name ?? '').trim();
+    if (name.length < 1 || name.length > 24) fail(400, 'Name must be 1 to 24 characters');
+    out.name = name;
+  }
+  if (want('avatar')) {
+    if (!AVATARS.includes(body.avatar)) fail(400, 'Pick an avatar');
+    out.avatar = body.avatar;
+  }
+  if (want('color')) {
+    if (!COLORS.includes(body.color)) fail(400, 'Pick a color');
+    out.color = body.color;
+  }
+  if (typeof body.usePhoto === 'boolean') out.use_photo = body.usePhoto;
+  if (body.photo !== undefined) {
+    if (body.photo === null) out.photo = null;
+    else if (typeof body.photo === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(body.photo) && body.photo.length < 90000) out.photo = body.photo;
+    else fail(400, 'Photo is too big or not a valid image');
+  }
+  if (want('lang')) {
+    if (!LANGS.includes(body.lang)) fail(400, 'Pick a language');
+    out.lang = body.lang;
+  }
+  return out;
+}
+
+async function currentUser(req) {
+  const m = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '');
+  if (!m) fail(401, 'Sign in first');
+  const { rows } = await pool.query('SELECT * FROM users WHERE token = $1', [m[1]]);
+  if (!rows[0]) fail(401, 'Sign in first');
+  return rows[0];
+}
+
+/* ---------- rooms: state helpers ---------- */
+
+const MAX_PLAYERS = 8;
+const FINGERS = 5;
+const idsOf = (room) => room.state.players || [room.p1, room.p2].filter(Boolean);
+const isMember = (room, uid) => idsOf(room).includes(uid);
+const ringTarget = (ids, uid) => ids[(ids.indexOf(uid) + 1) % ids.length];
+
+function newState(p1, p2) {
+  const players = [p1];
+  if (p2) players.push(p2);
+  return {
+    players, play: 'online', mode: null, heat: 0, sips: false, audience: 'couple', phase: 'lobby', card: null,
+    answers: {}, guesses: {}, scores: Object.fromEntries(players.map((id) => [id, 0])), fingers: {}, winner: null,
+    used: {}, played: 0, history: [], lastRound: null,
+  };
+}
+
+async function loadRoom(code, uid) {
+  const { rows } = await pool.query('SELECT * FROM rooms WHERE code = $1', [code]);
+  if (!rows[0]) fail(404, 'No room with that code');
+  if (!isMember(rows[0], uid)) fail(403, 'You are not in this room');
+  return rows[0];
+}
+
+async function playersOf(room) {
+  const ids = idsOf(room);
+  const { rows } = await pool.query('SELECT * FROM users WHERE id = ANY($1)', [ids]);
+  const byId = Object.fromEntries(rows.map((u) => [u.id, publicUser(u)]));
+  return ids.map((id) => byId[id]).filter(Boolean);
+}
+
+// Locks the room row, runs mutate(state, room, uid), then saves. Safe for several players acting at once.
+async function withRoom(code, uid, mutate, { join = false } = {}) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query('SELECT * FROM rooms WHERE code = $1 FOR UPDATE', [code]);
+    const room = rows[0];
+    if (!room) fail(404, 'No room with that code');
+    if (!isMember(room, uid)) {
+      if (!join) fail(403, 'You are not in this room');
+      const ids = idsOf(room);
+      if (ids.length >= MAX_PLAYERS) fail(409, 'This room is full');
+      if (room.state.phase !== 'lobby' && room.state.phase !== 'reveal' && room.state.phase !== 'over') fail(409, 'A round is in progress. Try again after it ends.');
+      const lim = room.state.mode && GAMES[room.state.mode].players;
+      if (lim && ids.length + 1 > lim[1]) fail(409, 'This game is full. Try again after it ends.');
+      room.state.players = [...ids, uid];
+      room.state.scores[uid] = 0;
+      if (room.state.mode === 'nhie') room.state.fingers[uid] = FINGERS;
+      if (!room.p2) room.p2 = uid;
+    }
+    const result = mutate(room.state, room, uid);
+    await client.query('UPDATE rooms SET state = $2, p2 = $3, version = version + 1 WHERE code = $1',
+      [code, room.state, room.p2]);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/* ---------- game logic ---------- */
+
+const isGuessType = (type) => type === 'write_guess' || type === 'pick_guess' || type === 'spotlight' || type === 'whosaid' || type === 'hotseat' || type === 'ttl' || type === 'meld' || type === 'funny';
+// Who Said It: answers are shown in a shuffled order that is the same for everyone and changes every prompt
+const sha = (x) => crypto.createHash('sha1').update(x).digest('hex');
+const anonOrder = (state, room) => idsOf(room).slice().sort((a, b) => sha(`${state.played}|${a}`).localeCompare(sha(`${state.played}|${b}`)));
+// who has to submit right now (Guess the Answer: the spotlight player picks, then everyone else guesses)
+function neededIds(state, room) {
+  const ids = idsOf(room);
+  const card = state.card && CARD_INDEX[state.card.id];
+  if (card && (card.type === 'spotlight' || card.type === 'hotseat' || card.type === 'ttl' || card.type === 'meld')) return state.phase === 'guess' ? ids.filter((id) => id !== state.spot) : [state.spot];
+  return state.phase === 'guess' ? ids : activeIds(state, room);
+}
+// who still has to answer this round (in Never Have I Ever, players with no fingers left sit out)
+const activeIds = (state, room) => {
+  const ids = idsOf(room);
+  return state.mode === 'nhie' ? ids.filter((id) => (state.fingers[id] ?? FINGERS) > 0) : ids;
+};
+
+function parseSubmission(card, body, uid, ids, state, room) {
+  const type = card.type;
+  if (type === 'meld') {
+    if (state.phase === 'answer') {
+      const t = cleanText(body.t).slice(0, 40);
+      if (!t) fail(400, 'Give a clue first');
+      return { t };
+    }
+    if (!Number.isInteger(body.n) || body.n < 1 || body.n > 10) fail(400, 'Pick a number from 1 to 10');
+    return { n: body.n };
+  }
+  if (type === 'funny') {
+    if (state.phase === 'answer') {
+      const t = cleanText(body.t);
+      if (!t) fail(400, 'Write something first');
+      return { t };
+    }
+    const order = anonOrder(state, room);
+    if (!Number.isInteger(body.k) || !order[body.k] || order[body.k] === uid) fail(400, 'Vote for someone else');
+    return { k: body.k };
+  }
+  if (type === 'ttl') {
+    if (state.phase === 'answer') {
+      const arr = Array.isArray(body.s) ? body.s.map((x) => cleanText(x)) : [];
+      if (arr.length !== 3 || arr.some((x) => !x)) fail(400, 'Write all three statements');
+      if (!Number.isInteger(body.lie) || body.lie < 0 || body.lie > 2) fail(400, 'Mark which one is the lie');
+      return { s: arr, lie: body.lie };
+    }
+    if (!Number.isInteger(body.i) || body.i < 0 || body.i > 2) fail(400, 'Pick the one you think is the lie');
+    return { i: body.i };
+  }
+  if (type === 'hotseat') {
+    if (state.phase === 'answer') {
+      if (body.skip === true) return { skip: true };
+      const t = cleanText(body.t);
+      if (!t) fail(400, 'Answer, or skip and sip');
+      return { t };
+    }
+    if (body.v !== 'answer' && body.v !== 'skip') fail(400, 'Place your bet');
+    return { v: body.v };
+  }
+  if (type === 'whosaid') {
+    if (state.phase === 'answer') {
+      const t = cleanText(body.t);
+      if (!t) fail(400, 'Write something first');
+      return { t };
+    }
+    const order = anonOrder(state, room);
+    const map = {};
+    for (let k = 0; k < order.length; k++) {
+      if (order[k] === uid) continue;
+      const g = body.map && body.map[k];
+      if (!ids.includes(g) || g === uid) fail(400, 'Match every answer to a player');
+      map[k] = g;
+    }
+    return { map };
+  }
+  const optionCount = card.en.options ? card.en.options.length : 0;
+  const validPick = Number.isInteger(body.i) && body.i >= 0 && body.i < optionCount;
+  if (type === 'pick' || type === 'pick_guess' || type === 'spotlight') {
+    if (!validPick) fail(400, 'Pick one option');
+    return { i: body.i };
+  }
+  if (type === 'pick_write') {
+    if (validPick) return { i: body.i };
+    const t = cleanText(body.t);
+    if (!t) fail(400, 'Pick an option or write your own');
+    return { t };
+  }
+  if (type === 'write' || type === 'write_guess') {
+    const t = cleanText(body.t);
+    if (!t) fail(400, 'Write something first');
+    return { t };
+  }
+  if (type === 'yesno' || type === 'nhie') {
+    if (body.v !== 'yes' && body.v !== 'no') fail(400, 'Choose one');
+    return { v: body.v };
+  }
+  if (type === 'mlt') {
+    if (ids.includes(body.u)) return { u: body.u };
+    fail(400, 'Choose one');
+  }
+  fail(400, 'Unknown card type');
+}
+
+function submit(state, room, uid, body) {
+  if (state.phase !== 'answer' && state.phase !== 'guess') fail(409, 'Nothing to answer right now');
+  const ids = idsOf(room);
+  const need = neededIds(state, room);
+  if (!need.includes(uid)) fail(409, 'Not your turn');
+  const bucket = state.phase === 'answer' ? state.answers : state.guesses;
+  if (bucket[uid]) fail(409, 'You already answered');
+  const card = CARD_INDEX[state.card.id];
+  bucket[uid] = parseSubmission(card, body, uid, ids, state, room);
+  if (!need.every((id) => bucket[id])) return;
+  if (state.phase === 'answer' && isGuessType(card.type)) {
+    state.phase = 'guess';
+    return;
+  }
+  finishRound(state, room);
+}
+
+function finishRound(state, room) {
+  const card = CARD_INDEX[state.card.id];
+  const ids = idsOf(room);
+  const points = {};
+  for (const uid of ids) points[uid] = 0;
+  if (card.type === 'meld') {
+    let best = 0;
+    for (const uid of ids) {
+      if (uid === state.spot) continue;
+      const g = state.guesses[uid];
+      const d = g ? Math.abs(g.n - state.target) : 99;
+      points[uid] = d === 0 ? 3 : d === 1 ? 2 : d === 2 ? 1 : 0;
+      best = Math.max(best, points[uid]);
+    }
+    points[state.spot] = best;
+  } else if (card.type === 'funny') {
+    const order = anonOrder(state, room);
+    for (const uid of ids) {
+      const g = state.guesses[uid];
+      if (g && order[g.k]) points[order[g.k]] += 1;
+    }
+  } else if (card.type === 'ttl') {
+    const a = state.answers[state.spot];
+    let fooled = 0;
+    for (const uid of ids) {
+      if (uid === state.spot) continue;
+      const g = state.guesses[uid];
+      if (g && a && g.i === a.lie) points[uid] = 1; else fooled += 1;
+    }
+    if (fooled > 0) points[state.spot] = 1;
+  } else if (card.type === 'hotseat') {
+    const actual = state.answers[state.spot] && state.answers[state.spot].skip ? 'skip' : 'answer';
+    for (const uid of ids) {
+      if (uid !== state.spot && state.guesses[uid] && state.guesses[uid].v === actual) points[uid] = 1;
+    }
+  } else if (card.type === 'whosaid') {
+    const order = anonOrder(state, room);
+    for (const uid of ids) {
+      const g = state.guesses[uid];
+      if (!g) continue;
+      points[uid] = order.reduce((n, owner, k) => n + (owner !== uid && g.map[k] === owner ? 1 : 0), 0);
+    }
+  } else if (card.type === 'spotlight') {
+    const actual = state.answers[state.spot];
+    for (const uid of ids) {
+      if (uid === state.spot) continue;
+      if (state.guesses[uid] && actual && state.guesses[uid].i === actual.i) points[uid] = 1;
+    }
+  } else if (isGuessType(card.type)) {
+    for (const uid of ids) {
+      const target = ringTarget(ids, uid);
+      const guess = state.guesses[uid];
+      const actual = state.answers[target];
+      if (!guess || !actual) continue;
+      const hit = card.type === 'pick_guess' ? guess.i === actual.i : normalize(guess.t) === normalize(actual.t);
+      if (hit) points[uid] = 1;
+    }
+  }
+  for (const uid of ids) state.scores[uid] = (state.scores[uid] ?? 0) + points[uid];
+  let over = false;
+  if (card.type === 'nhie') {
+    for (const uid of ids) {
+      if (state.answers[uid] && state.answers[uid].v === 'yes') state.fingers[uid] = Math.max(0, (state.fingers[uid] ?? FINGERS) - 1);
+    }
+    const alive = ids.filter((id) => (state.fingers[id] ?? 0) > 0);
+    if (alive.length <= 1) { over = true; state.winner = alive[0] || null; }
+  }
+  state.lastRound = { spot: state.spot || null, target: state.target || null, order: card.type === 'funny' ? anonOrder(state, room) : null, cardId: card.id, answers: { ...state.answers }, guesses: { ...state.guesses }, points, fingers: card.type === 'nhie' ? { ...state.fingers } : null };
+  state.history.push(state.lastRound);
+  if (state.history.length > 200) state.history.shift();
+  state.phase = over ? 'over' : 'reveal';
+}
+
+const allowed = (c, state) => c.heat <= (state.heat || 0) && (c.aud === 'b' || c.aud === (state.audience === 'friends' ? 'f' : 'c'));
+
+function drawCard(state, room) {
+  if (idsOf(room).length < 2) fail(409, 'Wait for someone to join');
+  if (!state.mode) fail(400, 'Pick a game first');
+  let pool = DECKS[state.mode].filter((c) => allowed(c, state));
+  if (state.mode === 'deep') {
+    const lvl = Math.min(3, 1 + Math.floor(state.played / 5));
+    pool = pool.filter((c) => c.lvl === lvl);
+  }
+  const candidates = pool.map((c) => c.id);
+  if (candidates.length === 0) fail(400, 'No prompts available');
+  const used = state.used[state.mode] || [];
+  let fresh = candidates.filter((id) => !used.includes(id));
+  let reshuffled = false;
+  if (fresh.length === 0) { state.used[state.mode] = []; fresh = candidates; reshuffled = true; }
+  // lean toward the chosen heat: ~60% exact heat, ~30% one below, rest anything allowed
+  const heat = state.heat || 0;
+  const byHeat = (h) => fresh.filter((cid) => CARD_INDEX[cid].heat === h);
+  const roll = Math.random();
+  let bucket = heat > 0 && roll < 0.6 ? byHeat(heat) : heat > 0 && roll < 0.9 ? byHeat(heat - 1) : fresh;
+  if (!bucket.length) bucket = fresh;
+  const id = bucket[Math.floor(Math.random() * bucket.length)];
+  (state.used[state.mode] = state.used[state.mode] || []).push(id);
+  state.spot = idsOf(room)[state.played % idsOf(room).length];
+  state.card = { id };
+  state.target = TYPES[state.mode] === 'meld' ? 1 + Math.floor(Math.random() * 10) : null;
+  state.phase = 'answer';
+  state.answers = {};
+  state.guesses = {};
+  state.played += 1;
+  return reshuffled;
+}
+
+function resetToLobby(state) {
+  state.mode = null; state.phase = 'lobby'; state.card = null; state.answers = {}; state.guesses = {}; state.played = 0; state.winner = null; state.fingers = {};
+}
+
+function startMode(state, room, body) {
+  if (body.mode === null) return resetToLobby(state);
+  if (!MODE_IDS.includes(body.mode)) fail(400, 'Unknown game');
+  const ids = idsOf(room);
+  const lim = GAMES[body.mode].players;
+  if (lim && ids.length > lim[1]) fail(409, `${GAMES[body.mode].name.en} is for up to ${lim[1]} players`);
+  if (typeof body.sips === 'boolean') state.sips = body.sips;
+  if ([0, 1, 2].includes(body.heat)) state.heat = body.heat;
+  if (GAMES[body.mode].minHeat && (state.heat || 0) < GAMES[body.mode].minHeat) state.heat = GAMES[body.mode].minHeat;
+  state.mode = body.mode;
+  state.played = 0;
+  state.winner = null;
+  state.scores = Object.fromEntries(ids.map((id) => [id, 0]));
+  state.fingers = body.mode === 'nhie' ? Object.fromEntries(ids.map((id) => [id, FINGERS])) : {};
+  drawCard(state, room);
+}
+
+function nextCard(state, room) {
+  if (state.phase !== 'reveal') fail(409, 'Reveal the card first');
+  drawCard(state, room);
+}
+
+function setHeat(state, body) {
+  if (![0, 1, 2].includes(body.heat)) fail(400, 'Pick a heat level');
+  state.heat = body.heat;
+}
+
+function setSips(state, body) {
+  state.sips = body.sips === true;
+}
+
+function setAudience(state, body) {
+  if (body.audience !== 'couple' && body.audience !== 'friends') fail(400, 'Pick partners or friends');
+  state.audience = body.audience;
+  if (state.mode) resetToLobby(state);
+}
+
+/* ---------- views (localized per viewer) ---------- */
+
+function choicesFor(card, lang, players, uid) {
+  const t = card.type;
+  if (t === 'pick' || t === 'pick_write' || t === 'pick_guess' || t === 'spotlight') {
+    return card[lang].options.map((label, i) => ({ i, label }));
+  }
+  if (t === 'yesno') return [{ v: 'yes', label: LABELS[lang].yes }, { v: 'no', label: LABELS[lang].no }];
+  if (t === 'nhie') return [{ v: 'yes', label: LABELS[lang].have }, { v: 'no', label: LABELS[lang].never }];
+  if (t === 'mlt') return players.map((p) => ({ u: p.id, label: p.name }));
+  if (t === 'hotseat') return [{ v: 'answer', label: LABELS[lang].willAnswer }, { v: 'skip', label: LABELS[lang].willSkip }];
+  return null;
+}
+
+function cardView(cardId, lang, players, uid) {
+  const card = CARD_INDEX[cardId];
+  return {
+    id: card.id, mode: card.mode, type: card.type, naughty: !!card.naughty, heat: card.heat, lvl: card.lvl || null,
+    text: card[lang].text, ends: card[lang].ends || null, choices: choicesFor(card, lang, players, uid),
+  };
+}
+
+function displayValue(card, lang, v, players) {
+  if (!v) return null;
+  if (card.type === 'ttl' || card.type === 'meld' || card.type === 'funny') return null;
+  if (v.i !== undefined) return card[lang].options[v.i];
+  if (v.t !== undefined) return v.t;
+  if (v.v !== undefined) return card.type === 'nhie' ? LABELS[lang][v.v === 'yes' ? 'have' : 'never'] : LABELS[lang][v.v];
+  if (v.u !== undefined) { const p = players.find((x) => x.id === v.u); return p ? p.name : null; }
+  return null;
+}
+
+function renderRound(r, lang, players, sips) {
+  const card = CARD_INDEX[r.cardId];
+  const n = players.length;
+  const spot = r.spot;
+  const rows = players.map((p, i) => ({
+    id: p.id,
+    name: p.name,
+    answer: displayValue(card, lang, r.answers[p.id], players),
+    yes: r.answers[p.id] && r.answers[p.id].v === 'yes',
+    guess: r.guesses && r.guesses[p.id] ? displayValue(card, lang, r.guesses[p.id], players) : null,
+    about: players[(i + 1) % n].name,
+    point: r.points[p.id] ?? 0,
+    fingers: r.fingers ? (r.fingers[p.id] ?? 0) : null,
+  }));
+  let tally = null, top = null;
+  let meld = null;
+  if (card.type === 'meld') {
+    meld = { target: r.target, ends: card[lang].ends, clue: (r.answers[spot] || {}).t || '' };
+    for (const row of rows) {
+      const isSpot = row.id === spot;
+      row.role = isSpot ? 'spot' : 'guesser';
+      row.answer = isSpot ? `💬 ${meld.clue}` : (r.guesses[row.id] ? String(r.guesses[row.id].n) : null);
+      row.n = isSpot ? r.target : (r.guesses[row.id] || {}).n || null;
+      row.guess = null;
+    }
+  } else if (card.type === 'funny') {
+    for (const row of rows) { row.answer = (r.answers[row.id] || {}).t || null; row.votes = r.points[row.id] || 0; row.guess = null; }
+    const max = Math.max(0, ...rows.map((x) => x.votes));
+    top = max > 0 ? rows.filter((x) => x.votes === max).map((x) => x.name) : [];
+  } else if (card.type === 'ttl') {
+    const a = r.answers[spot];
+    for (const row of rows) {
+      const isSpot = row.id === spot;
+      row.role = isSpot ? 'spot' : 'guesser';
+      const g = r.guesses[row.id];
+      row.answer = isSpot ? (a ? a.s[a.lie] : null) : (g && a ? a.s[g.i] : null);
+      row.guess = null;
+      row.about = (players.find((p) => p.id === spot) || {}).name;
+    }
+  } else if (card.type === 'hotseat') {
+    for (const row of rows) {
+      const isSpot = row.id === spot;
+      row.role = isSpot ? 'spot' : 'guesser';
+      const a = r.answers[row.id], g = r.guesses[row.id];
+      if (isSpot) { row.skipped = !!(a && a.skip); row.answer = row.skipped ? LABELS[lang].skipped : (a && a.t) || null; }
+      else row.answer = g ? LABELS[lang][g.v === 'skip' ? 'willSkip' : 'willAnswer'] : null;
+      row.guess = null;
+      row.about = (players.find((p) => p.id === spot) || {}).name;
+    }
+  } else if (card.type === 'whosaid') {
+    rows.forEach((row) => { row.guess = null; row.right = row.point; });
+  } else if (card.type === 'spotlight') {
+    for (const row of rows) {
+      const isSpot = row.id === spot;
+      row.role = isSpot ? 'spot' : 'guesser';
+      if (!isSpot) { row.answer = row.guess; row.guess = null; }
+      row.about = (players.find((p) => p.id === spot) || {}).name;
+    }
+  } else if (card.en.options && card.type !== 'write') {
+    tally = card[lang].options.map((label, i) => ({ label, count: players.filter((p) => r.answers[p.id] && r.answers[p.id].i === i).length }));
+  } else if (card.type === 'mlt') {
+    tally = players.map((p) => ({ label: p.name, count: players.filter((q) => r.answers[q.id] && r.answers[q.id].u === p.id).length }));
+    const max = Math.max(0, ...tally.map((x) => x.count));
+    top = max > 0 ? tally.filter((x) => x.count === max).map((x) => x.label) : [];
+  }
+  // sips rules, shown only when the room has sips mode on
+  if (sips) {
+    if (card.type === 'nhie') rows.forEach((x) => { x.drink = !!x.yes; });
+    else if (card.type === 'mlt' && top) rows.forEach((x) => { x.drink = top.includes(x.name); });
+    else if (card.mode === 'wyr' && tally && tally.length === 2 && tally[0].count !== tally[1].count) {
+      const minority = tally[0].count < tally[1].count ? 0 : 1;
+      rows.forEach((x, i) => { const a = r.answers[players[i].id]; x.drink = !!a && a.i === minority; });
+    } else if (card.type === 'spotlight') rows.forEach((x) => { x.drink = x.role === 'guesser' && !x.point; });
+    else if (card.type === 'hotseat') rows.forEach((x) => { x.drink = x.role === 'spot' ? x.skipped : !x.point; });
+    else if (card.type === 'ttl') rows.forEach((x) => { x.drink = !x.point; });
+    else if (card.type === 'meld') { const all0 = rows.every((x) => x.role === 'spot' || !x.point); rows.forEach((x) => { x.drink = x.role === 'spot' ? all0 : !x.point; }); }
+    else if (card.type === 'funny') rows.forEach((x) => { x.drink = !x.votes; });
+  }
+  const ttlA = card.type === 'ttl' ? r.answers[spot] : null;
+  return { cardId: card.id, mode: card.mode, type: card.type, text: card[lang].text, rows, tally, top, spot: spot || null, ttl: ttlA ? { statements: ttlA.s, lie: ttlA.lie } : null, meld };
+}
+
+function roomView(room, state, players, uid, lang) {
+  const ids = idsOf(room);
+  const card = state.card && state.phase !== 'lobby' ? cardView(state.card.id, lang, players, uid) : null;
+  const answered = {};
+  const guessed = {};
+  for (const p of players) {
+    answered[p.id] = !!state.answers[p.id];
+    guessed[p.id] = !!state.guesses[p.id];
+  }
+  const need = neededIds(state, room);
+  const bucket = state.phase === 'guess' ? state.guesses : state.answers;
+  const waitingOn = (state.phase === 'answer' || state.phase === 'guess')
+    ? players.filter((p) => need.includes(p.id) && !bucket[p.id]).map((p) => p.name) : [];
+  const target = players.find((p) => p.id === ringTarget(ids, uid));
+  const g = state.mode ? GAMES[state.mode] : null;
+  const counts = Object.fromEntries(MODE_IDS.map((m) => [m, DECKS[m].filter((c) => allowed(c, state)).length]));
+  const winner = state.winner ? players.find((p) => p.id === state.winner) : null;
+  return {
+    code: room.code,
+    me: uid,
+    players: players.map((p) => ({ ...p, score: state.scores[p.id] ?? 0, fingers: state.mode === 'nhie' ? (state.fingers[p.id] ?? FINGERS) : null })),
+    ready: ids.length >= 2,
+    maxPlayers: MAX_PLAYERS,
+    playStyle: state.play,
+    partnerName: (players.find((p) => p.id !== uid) || {}).name || '',
+    target: target && target.id !== uid ? { id: target.id, name: target.name } : null,
+    waitingOn,
+    meldTarget: state.phase === 'answer' && state.spot === uid && state.card && CARD_INDEX[state.card.id].type === 'meld' ? state.target : null,
+    meldClue: state.phase === 'guess' && state.card && CARD_INDEX[state.card.id].type === 'meld' ? (state.answers[state.spot] || {}).t || '' : null,
+    anon: state.phase === 'guess' && state.card && ['whosaid', 'funny'].includes(CARD_INDEX[state.card.id].type)
+      ? anonOrder(state, room).map((id, k) => ({ k, id })).filter((x) => x.id !== uid).map((x) => ({ k: x.k, text: (state.answers[x.id] || {}).t || '' })) : null,
+    spot: state.spot ? (() => { const sp = players.find((p) => p.id === state.spot); return sp ? { id: sp.id, name: sp.name } : null; })() : null,
+    ttl: state.phase === 'guess' && state.card && CARD_INDEX[state.card.id].type === 'ttl' && state.answers[state.spot] ? { statements: state.answers[state.spot].s } : null,
+    isSpot: state.spot === uid,
+    outMe: state.mode === 'nhie' && (state.fingers[uid] ?? FINGERS) <= 0,
+    phase: state.phase,
+    mode: state.mode,
+    game: g ? { id: state.mode, icon: g.icon, color: g.color, name: g.name[lang] } : null,
+    played: state.played,
+    counts,
+    audience: state.audience,
+    heat: state.heat || 0,
+    sips: !!state.sips,
+    winner: winner ? { id: winner.id, name: winner.name } : null,
+    card,
+    answered,
+    guessed,
+    reveal: (state.phase === 'reveal' || state.phase === 'over') && state.lastRound ? renderRound(state.lastRound, lang, players, state.sips) : null,
+    history: state.history.slice(-30).reverse().map((r) => renderRound(r, lang, players, state.sips)),
+  };
+}
+
+/* ---------- chat translation ---------- */
+// Uses DeepL (DEEPL_API_KEY), Google (GOOGLE_TRANSLATE_KEY) or a LibreTranslate server (LIBRETRANSLATE_URL), whichever is set.
+const TR_LANGS = { en: { deepl: 'EN-US', g: 'en' }, pt: { deepl: 'PT-BR', g: 'pt' }, es: { deepl: 'ES', g: 'es' }, fr: { deepl: 'FR', g: 'fr' }, de: { deepl: 'DE', g: 'de' }, it: { deepl: 'IT', g: 'it' } };
+const trCache = new Map();
+async function translateMany(texts, to) {
+  const out = new Array(texts.length), need = [];
+  texts.forEach((t, i) => { const hit = trCache.get(to + '|' + t); if (hit) out[i] = hit; else need.push(i); });
+  if (need.length) {
+    const src = need.map((i) => texts[i]);
+    let res;
+    if (process.env.DEEPL_API_KEY) {
+      const key = process.env.DEEPL_API_KEY;
+      const host = key.endsWith(':fx') ? 'https://api-free.deepl.com' : 'https://api.deepl.com';
+      const r = await fetch(host + '/v2/translate', { method: 'POST', headers: { Authorization: 'DeepL-Auth-Key ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: src, target_lang: TR_LANGS[to].deepl }) });
+      if (!r.ok) fail(502, 'Translation failed. Try again.');
+      res = (await r.json()).translations.map((x) => ({ text: x.text, from: String(x.detected_source_language || '').slice(0, 2).toLowerCase() }));
+    } else if (process.env.GOOGLE_TRANSLATE_KEY) {
+      const r = await fetch('https://translation.googleapis.com/language/translate/v2?key=' + encodeURIComponent(process.env.GOOGLE_TRANSLATE_KEY), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: src, target: TR_LANGS[to].g, format: 'text' }) });
+      if (!r.ok) fail(502, 'Translation failed. Try again.');
+      res = (await r.json()).data.translations.map((x) => ({ text: x.translatedText, from: String(x.detectedSourceLanguage || '').slice(0, 2) }));
+    } else if (process.env.LIBRETRANSLATE_URL) {
+      res = [];
+      for (const t of src) {
+        const r = await fetch(process.env.LIBRETRANSLATE_URL.replace(/\/$/, '') + '/translate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: t, source: 'auto', target: TR_LANGS[to].g, api_key: process.env.LIBRETRANSLATE_KEY || '' }) });
+        if (!r.ok) fail(502, 'Translation failed. Try again.');
+        const j = await r.json(); res.push({ text: j.translatedText, from: ((j.detectedLanguage || {}).language || '').slice(0, 2) });
+      }
+    } else fail(503, 'Chat translation is not switched on yet.');
+    need.forEach((i, k) => { out[i] = res[k]; trCache.set(to + '|' + texts[i], res[k]); });
+    while (trCache.size > 5000) trCache.delete(trCache.keys().next().value);
+  }
+  return out;
+}
+
+/* ---------- couple space ---------- */
+const DAILY_POOL = DECKS.deep.filter((c) => c.aud !== 'f' && c.lvl <= 2).map((c) => ({ ...c }));
+async function coupleGet(a, b) {
+  const [x, y] = [a, b].sort();
+  const { rows } = await pool.query('SELECT state FROM couples WHERE user_a = $1 AND user_b = $2', [x, y]);
+  return C.norm(rows[0] && rows[0].state);
+}
+// load, change and save the pair's shared state in one transaction
+async function coupleUpdate(a, b, fn) {
+  const [x, y] = [a, b].sort();
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('INSERT INTO couples (user_a, user_b) VALUES ($1, $2) ON CONFLICT DO NOTHING', [x, y]);
+    const { rows } = await client.query('SELECT state FROM couples WHERE user_a = $1 AND user_b = $2 FOR UPDATE', [x, y]);
+    const s = C.norm(rows[0].state);
+    try { fn(s); } catch (e) { if (e.status && !(e instanceof HttpError)) throw new HttpError(e.status, e.message); throw e; }
+    await client.query('UPDATE couples SET state = $3 WHERE user_a = $1 AND user_b = $2', [x, y, s]);
+    await client.query('COMMIT');
+    return s;
+  } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+}
+
+/* ---------- API ---------- */
+
+async function acceptFriend(toId, fromId) {
+  const { rowCount } = await pool.query(
+    "UPDATE friend_requests SET status = 'accepted' WHERE from_id = $1 AND to_id = $2 AND status = 'pending'",
+    [fromId, toId]);
+  if (!rowCount) fail(404, 'No pending request from that player');
+  await pool.query('INSERT INTO friendships (user_a, user_b) VALUES ($1, $2), ($2, $1) ON CONFLICT DO NOTHING',
+    [toId, fromId]);
+}
+
+async function handleApi(req, res, url) {
+  const { pathname } = url;
+  const method = req.method;
+  const parts = pathname.split('/').filter(Boolean); // ['api', ...]
+
+  if (method === 'GET' && pathname === '/api/meta') {
+    const games = MODE_IDS.map((id) => ({
+      id, icon: GAMES[id].icon, color: GAMES[id].color, tags: GAMES[id].tags, players: GAMES[id].players || [2, MAX_PLAYERS], name: GAMES[id].name, desc: GAMES[id].desc,
+      count: DECKS[id].length, spicy: DECKS[id].filter((c) => c.heat === 2).length, sips: SIPS_GAMES.includes(id), minHeat: GAMES[id].minHeat || 0,
+    }));
+    return send(res, 200, { avatars: AVATARS, colors: COLORS, games, shelves: SHELVES });
+  }
+
+  if (method === 'POST' && pathname === '/api/signup') {
+    const profile = cleanProfile(await readJson(req), false);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        const { rows } = await pool.query(
+          'INSERT INTO users (token, name, avatar, color, lang, friend_code) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
+          [crypto.randomBytes(32).toString('hex'), profile.name, profile.avatar, profile.color, profile.lang, randomCode(6)]);
+        if (profile.photo) await pool.query('UPDATE users SET photo = $2, use_photo = $3 WHERE id = $1', [rows[0].id, profile.photo, profile.use_photo !== false]).then(() => { rows[0].photo = profile.photo; rows[0].use_photo = profile.use_photo !== false; });
+        return send(res, 201, { token: rows[0].token, user: selfUser(rows[0]) });
+      } catch (err) {
+        if (err.code !== '23505') throw err;
+      }
+    }
+    fail(500, 'Could not create a profile, try again');
+  }
+
+  if (method === 'POST' && pathname === '/api/register') {
+    const body = await readJson(req);
+    const { email, username, password } = cleanCredentials(body);
+    const lang = LANGS.includes(body.lang) ? body.lang : 'en';
+    const { rows: byEmail } = await pool.query('SELECT * FROM users WHERE lower(email) = lower($1)', [email]);
+    const { rows: byName } = await pool.query('SELECT id FROM users WHERE lower(username) = lower($1)', [username]);
+    const existing = byEmail[0];
+    if (existing && existing.email_verified) fail(409, 'That email already has an account. Try logging in.');
+    if (byName[0] && (!existing || byName[0].id !== existing.id)) fail(409, 'That username is taken');
+    let user;
+    if (existing) {
+      user = (await pool.query('UPDATE users SET username = $2, password_hash = $3, lang = $4 WHERE id = $1 RETURNING *',
+        [existing.id, username, hashPassword(password), lang])).rows[0];
+    } else {
+      for (let attempt = 0; attempt < 5 && !user; attempt++) {
+        try {
+          user = (await pool.query(
+            `INSERT INTO users (token, name, avatar, color, lang, friend_code, email, username, password_hash, email_verified)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+            [crypto.randomBytes(32).toString('hex'), username, AVATARS[crypto.randomInt(AVATARS.length)], COLORS[crypto.randomInt(COLORS.length)],
+              lang, randomCode(6), email, username, hashPassword(password), !VERIFY_REQUIRED])).rows[0];
+        } catch (err) { if (err.code !== '23505') throw err; if (/email|username/.test(err.constraint || '')) fail(409, 'That email or username is taken'); }
+      }
+      if (!user) fail(500, 'Could not create the account, try again');
+    }
+    if (VERIFY_REQUIRED) { await sendCode(email, 'verify'); return send(res, 201, { needsVerify: true, email }); }
+    return newSession(res, 201, user);
+  }
+
+  if (method === 'POST' && pathname === '/api/verify') {
+    const body = await readJson(req);
+    const email = String(body.email ?? '').trim();
+    await checkCode(email, 'verify', body.code);
+    const { rows } = await pool.query('UPDATE users SET email_verified = true WHERE lower(email) = lower($1) RETURNING *', [email]);
+    if (!rows[0]) fail(404, 'No account for that email');
+    return newSession(res, 200, rows[0]);
+  }
+
+  if (method === 'POST' && pathname === '/api/resend') {
+    const body = await readJson(req);
+    const email = String(body.email ?? '').trim();
+    const { rows } = await pool.query('SELECT 1 FROM users WHERE lower(email) = lower($1) AND NOT email_verified', [email]);
+    if (rows[0]) await sendCode(email, 'verify');
+    return send(res, 200, { ok: true });
+  }
+
+  if (method === 'POST' && pathname === '/api/login') {
+    const body = await readJson(req);
+    const who = String(body.login ?? '').trim();
+    const { rows } = await pool.query('SELECT * FROM users WHERE lower(email) = lower($1) OR lower(username) = lower($1)', [who]);
+    const user = rows[0];
+    if (!user || !checkPassword(body.password, user.password_hash)) fail(401, 'Wrong email, username or password');
+    if (!user.email_verified && VERIFY_REQUIRED) {
+      await sendCode(user.email, 'verify');
+      return send(res, 403, { error: 'Confirm your email first. We sent you a code.', needsVerify: true, email: user.email });
+    }
+    return newSession(res, 200, user);
+  }
+
+  if (method === 'POST' && pathname === '/api/forgot') {
+    const body = await readJson(req);
+    const email = String(body.email ?? '').trim();
+    const { rows } = await pool.query('SELECT 1 FROM users WHERE lower(email) = lower($1) AND password_hash IS NOT NULL', [email]);
+    if (rows[0]) await sendCode(email, 'reset');
+    return send(res, 200, { ok: true });
+  }
+
+  if (method === 'POST' && pathname === '/api/reset') {
+    const body = await readJson(req);
+    const email = String(body.email ?? '').trim();
+    const password = String(body.password ?? '');
+    if (password.length < 8 || password.length > 100) fail(400, 'Password must be at least 8 characters');
+    await checkCode(email, 'reset', body.code);
+    const { rows } = await pool.query('UPDATE users SET password_hash = $2, email_verified = true WHERE lower(email) = lower($1) RETURNING *', [email, hashPassword(password)]);
+    if (!rows[0]) fail(404, 'No account for that email');
+    return newSession(res, 200, rows[0]);
+  }
+
+  const me = await currentUser(req);
+
+  if (method === 'POST' && pathname === '/api/account') {
+    if (me.password_hash) fail(409, 'You already have an account');
+    const { email, username, password } = cleanCredentials(await readJson(req));
+    const { rows: byEmail } = await pool.query('SELECT 1 FROM users WHERE lower(email) = lower($1) AND id <> $2', [email, me.id]);
+    const { rows: byName } = await pool.query('SELECT 1 FROM users WHERE lower(username) = lower($1) AND id <> $2', [username, me.id]);
+    if (byEmail[0]) fail(409, 'That email already has an account. Log in instead.');
+    if (byName[0]) fail(409, 'That username is taken');
+    await pool.query('UPDATE users SET email = $2, username = $3, password_hash = $4, email_verified = $5 WHERE id = $1',
+      [me.id, email, username, hashPassword(password), !VERIFY_REQUIRED]);
+    if (VERIFY_REQUIRED) { await sendCode(email, 'verify'); return send(res, 200, { needsVerify: true, email }); }
+    const { rows } = await pool.query('SELECT * FROM users WHERE id = $1', [me.id]);
+    return send(res, 200, { user: selfUser(rows[0]) });
+  }
+
+  if (method === 'GET' && pathname === '/api/users/search') {
+    const q = String(url.searchParams.get('q') ?? '').trim().replace(/[%_\\]/g, '');
+    if (q.length < 2) return send(res, 200, { users: [] });
+    const { rows } = await pool.query(
+      'SELECT * FROM users WHERE username IS NOT NULL AND lower(username) LIKE lower($1) AND id <> $2 ORDER BY username LIMIT 10', [q + '%', me.id]);
+    return send(res, 200, { users: rows.map(publicUser) });
+  }
+
+  if (pathname === '/api/me') {
+    if (method === 'GET') return send(res, 200, { user: selfUser(me) });
+    if (method === 'PATCH') {
+      const fields = cleanProfile(await readJson(req), true);
+      const keys = Object.keys(fields);
+      if (keys.length === 0) fail(400, 'Nothing to update');
+      const sets = keys.map((k, i) => `${k} = $${i + 2}`).join(', ');
+      const { rows } = await pool.query(`UPDATE users SET ${sets} WHERE id = $1 RETURNING *`,
+        [me.id, ...keys.map((k) => fields[k])]);
+      return send(res, 200, { user: selfUser(rows[0]) });
+    }
+  }
+
+  if (pathname === '/api/friends' && method === 'GET') {
+    const friends = await pool.query(
+      'SELECT u.* FROM friendships f JOIN users u ON u.id = f.user_b WHERE f.user_a = $1 ORDER BY u.name', [me.id]);
+    const incoming = await pool.query(
+      `SELECT u.* FROM friend_requests r JOIN users u ON u.id = r.from_id
+       WHERE r.to_id = $1 AND r.status = 'pending' ORDER BY r.created_at`, [me.id]);
+    return send(res, 200, {
+      friends: friends.rows.map(publicUser),
+      incoming: incoming.rows.map(publicUser),
+    });
+  }
+
+  if (pathname === '/api/friends/request' && method === 'POST') {
+    const body = await readJson(req);
+    const code = String(body.code ?? '').trim().toUpperCase();
+    const { rows } = body.userId
+      ? await pool.query('SELECT * FROM users WHERE id = $1', [String(body.userId)])
+      : await pool.query('SELECT * FROM users WHERE friend_code = $1', [code]);
+    if (!rows[0]) fail(404, 'No player found');
+    const target = rows[0];
+    if (target.id === me.id) fail(400, 'That is your own code');
+    const { rows: already } = await pool.query('SELECT 1 FROM friendships WHERE user_a = $1 AND user_b = $2', [me.id, target.id]);
+    if (already[0]) fail(409, 'You are already friends');
+    const { rows: reverse } = await pool.query(
+      "SELECT 1 FROM friend_requests WHERE from_id = $1 AND to_id = $2 AND status = 'pending'", [target.id, me.id]);
+    if (reverse[0]) {
+      await acceptFriend(me.id, target.id);
+      return send(res, 200, { ok: true, matched: true });
+    }
+    await pool.query(
+      `INSERT INTO friend_requests (from_id, to_id, status) VALUES ($1, $2, 'pending')
+       ON CONFLICT (from_id, to_id) DO UPDATE SET status = 'pending', created_at = now()`, [me.id, target.id]);
+    return send(res, 200, { ok: true });
+  }
+
+  if (pathname === '/api/friends/accept' && method === 'POST') {
+    const body = await readJson(req);
+    if (!body.fromId) fail(400, 'Missing player');
+    await acceptFriend(me.id, body.fromId);
+    return send(res, 200, { ok: true });
+  }
+
+  if (pathname === '/api/friends/decline' && method === 'POST') {
+    const body = await readJson(req);
+    if (!body.fromId) fail(400, 'Missing player');
+    await pool.query('DELETE FROM friend_requests WHERE from_id = $1 AND to_id = $2', [body.fromId, me.id]);
+    return send(res, 200, { ok: true });
+  }
+
+  if (pathname === '/api/translate' && method === 'POST') {
+    const body = await readJson(req);
+    const to = String(body.to || '');
+    if (!TR_LANGS[to]) fail(400, 'Unknown language');
+    const texts = (Array.isArray(body.texts) ? body.texts : []).slice(0, 20).map((t) => String(t).slice(0, 300));
+    return send(res, 200, { translations: await translateMany(texts, to) });
+  }
+
+  if (pathname === '/api/flag' && method === 'POST') {
+    const body = await readJson(req);
+    if (!CARD_INDEX[body.cardId]) fail(404, 'Unknown prompt');
+    await pool.query('INSERT INTO flags (user_id, card_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [me.id, body.cardId]);
+    return send(res, 200, { ok: true });
+  }
+
+  if (pathname === '/api/flags' && method === 'GET') {
+    const { rows } = await pool.query('SELECT card_id, count(*)::int AS n FROM flags GROUP BY card_id ORDER BY n DESC, card_id');
+    return send(res, 200, { flags: rows.map((r) => ({ id: r.card_id, n: r.n, en: CARD_INDEX[r.card_id] ? (CARD_INDEX[r.card_id].en.options && CARD_INDEX[r.card_id].type === 'pick' ? CARD_INDEX[r.card_id].en.options.join(' / ') : CARD_INDEX[r.card_id].en.text) : '' })) });
+  }
+
+  if (parts[0] === 'api' && parts[1] === 'couple') {
+    const body = method === 'POST' ? await readJson(req) : {};
+    const other = method === 'POST' ? body.with : url.searchParams.get('with');
+    const { rows: fr } = await pool.query('SELECT 1 FROM friendships WHERE user_a = $1 AND user_b = $2', [me.id, other]);
+    if (!fr[0]) fail(403, 'Add your partner as a friend first');
+    const day = C.today();
+    const pool_ = DAILY_POOL;
+    const key = [me.id, other].sort().join('|');
+    const act = parts[2];
+    const cs = await coupleUpdate(me.id, other, (s) => {
+      if (method !== 'POST') return;
+      if (act === 'daily') { const t = cleanText(body.text); if (!t) fail(400, 'Write something first'); C.answerDaily(s, day, me.id, other, t, pool_, key); }
+      else if (act === 'buy') C.buy(s, body.item);
+      else if (act === 'place') C.place(s, body.slot, body.item ?? null);
+      else if (act === 'theme') C.setTheme(s, body.item);
+      else if (act === 'frame') C.setFrame(s, me.id, body.item);
+      else if (act === 'keep') C.keep(s, me.id, body.q, body.lines);
+      else if (act === 'unkeep') C.unkeep(s, body.id);
+      else fail(404, 'Not found');
+    });
+    const { rows: ppl } = await pool.query('SELECT id, name FROM users WHERE id = ANY($1)', [[me.id, other]]);
+    return send(res, 200, { couple: C.view(cs, me.id, other, day, me.lang, pool_, key, Object.fromEntries(ppl.map((p) => [p.id, p.name]))) });
+  }
+
+  if (pathname === '/api/rooms' && method === 'GET') {
+    const { rows } = await pool.query(
+      `SELECT code, p1, p2, state FROM rooms WHERE p1 = $1 OR p2 = $1 OR state->'players' @> to_jsonb($1::text)
+       ORDER BY created_at DESC LIMIT 30`, [me.id]);
+    const ids = [...new Set(rows.flatMap((r) => idsOf(r)))];
+    const { rows: people } = await pool.query('SELECT * FROM users WHERE id = ANY($1)', [ids]);
+    const byId = Object.fromEntries(people.map((u) => [u.id, publicUser(u)]));
+    return send(res, 200, {
+      rooms: rows.map((r) => {
+        const others = idsOf(r).filter((x) => x !== me.id).map((x) => byId[x]).filter(Boolean);
+        return { code: r.code, phase: r.state.phase, partner: others[0] || null, count: others.length + 1, others: others.slice(0, 3) };
+      }),
+    });
+  }
+
+  if (pathname === '/api/rooms' && method === 'POST') {
+    const body = await readJson(req);
+    let p2 = null;
+    if (body.friendId) {
+      const { rows } = await pool.query('SELECT 1 FROM friendships WHERE user_a = $1 AND user_b = $2', [me.id, body.friendId]);
+      if (!rows[0]) fail(403, 'You can only invite friends');
+      p2 = body.friendId;
+    }
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        const code = randomCode(6);
+        const st = newState(me.id, p2);
+        if (body.audience === 'friends') st.audience = 'friends';
+        if (p2) { const cs = await coupleGet(me.id, p2); st.used = JSON.parse(JSON.stringify(cs.seen || {})); }
+        await pool.query('INSERT INTO rooms (code, p1, p2, state) VALUES ($1, $2, $3, $4)',
+          [code, me.id, p2, st]);
+        return send(res, 201, { code });
+      } catch (err) {
+        if (err.code !== '23505') throw err;
+      }
+    }
+    fail(500, 'Could not create a room, try again');
+  }
+
+  if (pathname === '/api/rooms/join' && method === 'POST') {
+    const body = await readJson(req);
+    const code = String(body.code ?? '').trim().toUpperCase();
+    await withRoom(code, me.id, () => {}, { join: true });
+    return send(res, 200, { code });
+  }
+
+  if (parts[0] === 'api' && parts[1] === 'rooms' && parts[2] && parts.length >= 3) {
+    const code = parts[2].toUpperCase();
+    const action = parts[3];
+
+    if (!action && method === 'GET') {
+      const room = await loadRoom(code, me.id);
+      const since = Number(url.searchParams.get('since')) || 0;
+      const players = await playersOf(room);
+      const { rows } = await pool.query(
+        'SELECT id, user_id, text, created_at FROM messages WHERE room_code = $1 AND id > $2 ORDER BY id DESC LIMIT 100',
+        [code, since]);
+      const messages = rows.reverse().map((m) => ({ id: Number(m.id), userId: m.user_id, text: m.text, at: m.created_at }));
+      return send(res, 200, { view: roomView(room, room.state, players, me.id, me.lang), messages });
+    }
+
+    if (method === 'POST') {
+      if (action === 'heat') {
+        const body = await readJson(req);
+        await withRoom(code, me.id, (state) => setHeat(state, body));
+        return send(res, 200, { ok: true });
+      }
+      if (action === 'sips') {
+        const body = await readJson(req);
+        await withRoom(code, me.id, (state) => setSips(state, body));
+        return send(res, 200, { ok: true });
+      }
+      if (action === 'audience') {
+        const body = await readJson(req);
+        await withRoom(code, me.id, (state) => setAudience(state, body));
+        return send(res, 200, { ok: true });
+      }
+      if (action === 'mode') {
+        const body = await readJson(req);
+        await withRoom(code, me.id, (state, room) => startMode(state, room, body));
+        return send(res, 200, { ok: true });
+      }
+      if (action === 'submit') {
+        const body = await readJson(req);
+        const r = await withRoom(code, me.id, (state, room, uid) => { submit(state, room, uid, body);
+          return { done: state.phase === 'reveal' || state.phase === 'over', ids: idsOf(room), used: state.used }; });
+        if (r.done && r.ids.length === 2) await coupleUpdate(r.ids[0], r.ids[1], (cs) => C.addRound(cs, r.used)).catch(() => {});
+        return send(res, 200, { ok: true });
+      }
+      if (action === 'next') {
+        await withRoom(code, me.id, (state, room) => nextCard(state, room));
+        return send(res, 200, { ok: true });
+      }
+      if (action === 'chat') {
+        const body = await readJson(req);
+        const text = cleanText(body.text);
+        if (!text) fail(400, 'Write a message first');
+        await loadRoom(code, me.id);
+        await pool.query('INSERT INTO messages (room_code, user_id, text) VALUES ($1, $2, $3)', [code, me.id, text]);
+        return send(res, 200, { ok: true });
+      }
+    }
+  }
+
+  fail(404, 'Not found');
+}
+
+/* ---------- static files and server ---------- */
+
+function serveStatic(res, pathname) {
+  const file = pathname === '/' ? 'index.html' : pathname.slice(1);
+  const full = path.normalize(path.join(PUBLIC, file));
+  if (!full.startsWith(PUBLIC) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
+    res.writeHead(404, { 'Content-Type': 'text/plain' });
+    return res.end('Not found');
+  }
+  const type = full.endsWith('.html') ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8';
+  res.writeHead(200, { 'Content-Type': type });
+  fs.createReadStream(full).pipe(res);
+}
+
+// One request handler for both a normal Node server and a Vercel serverless function.
+let schemaReady = null;
+const ensureSchema = () => schemaReady || (schemaReady = pool.query(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8')).catch((e) => { schemaReady = null; throw e; }));
+async function app(req, res) {
+  const url = new URL(req.url, 'http://localhost');
+  // Vercel sends /api/* to /api/index?path=*; put the real path back
+  if (url.pathname === '/api/index' && url.searchParams.has('path')) {
+    url.pathname = '/api/' + url.searchParams.get('path');
+    url.searchParams.delete('path');
+  }
+  try {
+    if (url.pathname.startsWith('/api/')) { await ensureSchema(); return await handleApi(req, res, url); }
+    return serveStatic(res, url.pathname);
+  } catch (err) {
+    if (err instanceof HttpError) return send(res, err.status, { error: err.message });
+    console.error(err);
+    return send(res, 500, { error: 'Something went wrong. Try again.' });
+  }
+}
+module.exports = { app };
+
+if (require.main === module) {
+  ensureSchema()
+    .then(() => http.createServer(app).listen(PORT, () => console.log(`Couple Games running on port ${PORT}`)))
+    .catch((err) => { console.error('Startup failed:', err.message); process.exit(1); });
+}

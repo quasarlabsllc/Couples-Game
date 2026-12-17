@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#131316">
+<title>Between Us</title>
+<style>
+:root{--bg:#131316;--bg2:#1b1b20;--card:#1f1f25;--card2:#2a2a32;--ink:#f6f6f8;--muted:#a3a3b2;--accent:#ff5fa0;--accent2:#8b7bff;--ok:#5ee0a0;--line:#31313b;--r:20px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+html{background:#131316}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:linear-gradient(180deg,var(--bg2) 0%,var(--bg) 60%) fixed;min-height:100vh}
+#app{max-width:480px;margin:0 auto;padding:14px 14px calc(40px + env(safe-area-inset-bottom))}
+h1{font-size:30px;line-height:1.1;margin:0}
+h2{font-size:18px;margin:0 0 10px}
+p{margin:6px 0}
+.muted{color:var(--muted);font-size:14px}
+.brand{display:flex;align-items:center;gap:10px;margin:10px 0 18px}
+.logo{width:42px;height:42px;border-radius:14px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin:12px 0}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+input,select{width:100%;padding:13px 14px;border-radius:14px;border:1px solid var(--line);background:#121216;color:var(--ink);font-size:16px;outline:none}
+input:focus,select:focus{border-color:var(--accent2)}
+button{font:inherit;border:0;border-radius:16px;padding:13px 18px;background:linear-gradient(135deg,var(--accent),#ff7bb8);color:#2a0716;font-weight:800;cursor:pointer;min-height:48px}
+button:active{transform:scale(.98)}
+button.alt{background:var(--card2);color:var(--ink)}
+button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+button.sm{min-height:38px;padding:8px 14px;border-radius:12px;font-size:14px}
+button:disabled{opacity:.45}
+.row{display:flex;gap:8px;align-items:center}
+.row.wrap{flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.wide{width:100%}
+.av{width:44px;height:44px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:22px;flex:0 0 44px;overflow:hidden;border:2px solid #ffffff22;background-size:cover;background-position:center}
+.av img{width:100%;height:100%;object-fit:cover;display:block}
+.av.lg{width:92px;height:92px;flex-basis:92px;font-size:44px}
+.av.sm{width:34px;height:34px;flex-basis:34px;font-size:17px}
+.code{letter-spacing:3px;font-weight:800}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--card2);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:700}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 6px}
+.players{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pl{display:flex;align-items:center;gap:10px;min-width:0}
+.pl b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
+.score{font-size:13px;color:var(--muted)}
+.vs{font-size:20px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:#121216;border-radius:16px;padding:4px;gap:4px}
+.seg button{background:transparent;color:var(--muted);min-height:42px;border-radius:12px}
+.seg button.on{background:var(--card2);color:var(--ink)}
+.seg3{grid-template-columns:1fr 1fr 1fr}
+.seg.big button{min-height:52px;font-size:17px;font-weight:800}
+.sidePick{padding:10px}
+.players{flex-wrap:wrap}
+.tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:auto}
+.tg{font-style:normal;font-size:10px;font-weight:800;background:#00000045;border-radius:999px;padding:2px 7px;white-space:nowrap}
+.bar{height:8px;border-radius:6px;background:#ffffff26;margin-top:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:#fff;border-radius:6px}
+.tally{background:#00000033;border-radius:16px;padding:12px;margin-top:10px;font-size:14px}
+.tally div+div{margin-top:8px}
+.chip.btn{cursor:pointer;border:1px solid var(--line);color:var(--ink);min-height:38px}
+.chip.off{opacity:.45}
+.chip.on{background:var(--accent);color:#2a0716}
+.win{background:#ffffff22;border-radius:18px;padding:16px;margin-top:14px;text-align:center;font-size:20px;font-weight:900}
+.crop{position:relative;width:260px;height:260px;margin:10px auto;overflow:hidden;border-radius:18px;background:#000;touch-action:none;cursor:grab}
+.crop img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;user-select:none;-webkit-user-drag:none;pointer-events:none}
+.crop .mask{position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 400px #000a;pointer-events:none;border:2px solid #fff8}
+input[type=range]{padding:0;height:34px;border:0;background:transparent}
+.pw{position:relative}.pw input{padding-right:48px}.pw button{position:absolute;right:4px;top:4px;min-height:40px;padding:6px 10px;background:transparent;color:var(--muted)}
+.err{color:#ff8a8a;font-size:14px;margin:8px 0 0;min-height:18px}
+.linkbtn{background:transparent;color:var(--muted);min-height:36px;padding:6px;font-weight:600;width:100%}
+.langs{display:flex;gap:6px;justify-content:center;margin-top:6px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px;margin:12px 0}
+.box h3{margin:0 0 8px;font-size:15px;display:flex;align-items:center;gap:8px}
+.box h3 small{color:var(--muted);font-weight:600;font-size:12px}
+.slim{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 12px;margin-top:8px;border-radius:16px;min-height:58px;color:#fff;background:linear-gradient(120deg,var(--c),#00000066 160%)}
+.slim .ic{font-size:24px;flex:0 0 30px;text-align:center}
+.slim b{display:block;font-size:15px;line-height:1.15}
+.slim span{display:block;font-size:12px;opacity:.9;font-weight:500;line-height:1.2}
+.slim em{font-style:normal;font-size:11px;font-weight:800;background:#00000045;border-radius:999px;padding:3px 8px;white-space:nowrap;margin-left:auto}
+.slim.off{opacity:.38;filter:grayscale(.6)}
+.rule{font-size:13px;opacity:.9;background:#00000033;border-radius:12px;padding:8px 10px;margin-top:8px}
+.turn{font-weight:800;background:#ffffff26;border-radius:14px;padding:10px 12px;margin-top:8px}
+.flag{background:transparent;color:#ffffffaa;min-height:34px;padding:6px 10px;font-size:13px;margin-top:10px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{position:relative;text-align:left;padding:16px 14px 14px;border-radius:22px;color:#fff;min-height:132px;display:flex;flex-direction:column;gap:6px;background:linear-gradient(160deg,var(--c),#00000055 140%);box-shadow:0 8px 22px #0006}
+.tile .ic{font-size:32px}
+.tile b{font-size:16px;line-height:1.15}
+.tile span{font-size:12.5px;opacity:.92;font-weight:500;line-height:1.25}
+.tile small{margin-top:auto;font-size:11px;opacity:.8;font-weight:700}
+.gamecard{background:linear-gradient(160deg,var(--c),#1a1a20 85%);border-radius:26px;padding:20px 18px 18px;box-shadow:0 14px 34px #0007}
+.gamecard.enter{animation:rise .25s ease both}
+.gamecard .tag{display:flex;gap:8px;align-items:center;font-size:12px;font-weight:800;opacity:.9;letter-spacing:.5px;text-transform:uppercase}
+.q{font-size:23px;font-weight:800;line-height:1.28;margin:14px 0 6px}
+.choices{display:grid;gap:10px;margin-top:14px}
+.choice{background:#ffffff1f;color:#fff;text-align:left;font-weight:700;white-space:normal;border:2px solid transparent;padding:14px 16px}
+.choice:active{background:#ffffff33}
+.or{text-align:center;opacity:.8;font-size:13px;margin:12px 0 8px}
+.waiting{display:flex;align-items:center;gap:10px;margin-top:16px;background:#00000033;padding:12px;border-radius:16px;font-size:14px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--ok);animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.ans{display:flex;gap:10px;align-items:flex-start;background:#00000033;border-radius:16px;padding:12px;margin-top:10px}
+.ans b{display:block;font-size:13px;opacity:.85}
+.ans .t{font-size:17px;font-weight:700;margin-top:2px;word-wrap:break-word}
+.match{background:#5ee0a033;border:1px solid #5ee0a0aa;border-radius:16px;padding:12px;margin-top:12px;font-weight:800;text-align:center}
+.nomatch{background:#00000033;border-radius:16px;padding:12px;margin-top:12px;text-align:center;font-weight:700;opacity:.9}
+.hint{font-size:14px;opacity:.9;margin-top:8px}
+.sheet{position:fixed;inset:0;background:#000b;display:flex;align-items:flex-end;justify-content:center;z-index:20;animation:fade .15s ease}
+@keyframes fade{from{opacity:0}}
+.sheet .panel{background:var(--card);border-radius:24px 24px 0 0;width:100%;max-width:480px;max-height:82vh;display:flex;flex-direction:column;padding:16px 14px calc(14px + env(safe-area-inset-bottom));border:1px solid var(--line)}
+.sheet .scroll{overflow:auto;flex:1;display:flex;flex-direction:column;gap:8px;padding:2px 2px 10px}
+.bubble{background:#121216;border-radius:16px;padding:9px 12px;max-width:84%;font-size:15px;word-wrap:break-word}
+.trbar{display:flex;gap:6px;align-items:center;overflow-x:auto;margin:4px 0 8px;font-size:13px}
+.trbar button{min-height:0;padding:6px 10px;font-size:12px}
+.bubble .orig{display:block;margin-top:4px;font-size:12px;opacity:.65;font-style:italic}
+.bubble.me{align-self:flex-end;background:#3a3a4a}
+.bubble small{display:block;color:var(--muted);font-size:11px;margin-bottom:2px}
+.hist{background:#121216;border-radius:14px;padding:10px 12px;font-size:14px}
+.badge{background:var(--accent);color:#2a0716;border-radius:999px;font-size:11px;font-weight:900;padding:2px 7px;margin-left:4px}
+.hidden{display:none!important}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#000e;padding:11px 16px;border-radius:14px;font-size:14px;max-width:90%;z-index:50}
+.pickers{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+.pickers .e{font-size:22px;padding:6px 0;text-align:center;border-radius:12px;background:#121216;border:2px solid transparent;cursor:pointer}
+.pickers .e.sel{border-color:var(--accent)}
+.swatches{display:flex;gap:10px;flex-wrap:wrap}
+.sw{width:34px;height:34px;border-radius:50%;border:3px solid transparent;cursor:pointer}
+.sw.sel{border-color:#fff}
+.center{text-align:center}
+.photo-actions{display:flex;gap:8px;justify-content:center;margin-top:10px}
+label.field{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px;font-weight:700}
+.sectionTitle{font-size:12px;color:var(--muted);font-weight:800;letter-spacing:.8px;text-transform:uppercase;margin:18px 4px 6px}
+/* worlds, couple space */
+.hero{background:linear-gradient(140deg,#ff5fa033,#8b7bff22);}
+.duo{display:flex;align-items:center;justify-content:center;gap:10px;margin:4px 0 8px}
+.duo .heart{font-size:22px;animation:beat 1.6s infinite}
+@keyframes beat{0%,100%{transform:scale(1)}15%{transform:scale(1.2)}}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.stat{background:#00000033;border-radius:14px;padding:8px 6px;text-align:center}
+.stat b{display:block;font-size:20px}
+.stat span{font-size:11px;color:var(--muted);font-weight:700}
+.qs{font-size:19px;font-weight:800;line-height:1.3;margin:6px 0 10px}
+.bub{background:#121216;border-radius:14px;padding:10px 12px;margin-top:8px}
+.bub small{display:block;color:var(--muted);font-size:12px;font-weight:700;margin-bottom:2px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.grid2 button{min-height:74px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:14px}
+.grid2 button i{font-style:normal;font-size:24px}
+.pchips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:6px}
+.pchip{display:flex;align-items:center;gap:6px;background:#00000033;border:2px solid transparent;border-radius:999px;padding:4px 10px 4px 4px;min-height:0;color:var(--ink);font-size:13px;white-space:nowrap}
+.pchip.on{border-color:var(--accent)}
+.roomview{position:relative;height:300px;border-radius:22px;overflow:hidden;margin:12px 0;box-shadow:inset 0 0 0 1px #ffffff18}
+.roomview .wall{pointer-events:none;position:absolute;left:0;right:0;top:0;height:62%}
+.roomview .floor{position:absolute;left:0;right:0;bottom:0;height:38%;pointer-events:none}
+.roomview .floor:before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,#ffffff0d 0 2px,transparent 2px 46px)}
+.slot{position:absolute;z-index:2;transform:translate(-50%,-50%);background:transparent;padding:0;min-height:0;border-radius:16px;font-size:40px;line-height:1;width:62px;height:62px;display:flex;align-items:center;justify-content:center}
+.slot:active{transform:translate(-50%,-50%) scale(.94)}
+.slot.empty{border:2px dashed #ffffff40;font-size:20px;color:#ffffff80}
+.slot.big{font-size:64px;width:96px;height:80px}
+.slot.win{width:84px;height:70px;background:#9fd4ff33;border:5px solid #ffffff55;font-size:38px;border-radius:10px}
+.shop{display:flex;gap:8px;overflow-x:auto;padding:4px 0}
+.shop button{flex:0 0 auto;min-height:0;padding:8px 12px;font-size:13px}
+.item{display:flex;align-items:center;gap:12px;background:#121216;border-radius:14px;padding:8px 12px;margin-top:8px}
+.item .ic{font-size:30px;width:38px;text-align:center}
+.av.fr-gold{box-shadow:0 0 0 3px #ffd24d,0 0 10px #ffd24d88}
+.av.fr-hearts{box-shadow:0 0 0 3px #ff5fa0,0 0 12px #ff5fa0aa}
+.av.fr-neon{box-shadow:0 0 0 3px #3dfcff,0 0 14px #3dfcffaa}
+.av.fr-rainbow{box-shadow:0 0 0 2px #ff5f5f,0 0 0 4px #ffd24d,0 0 0 6px #5ee0a0,0 0 0 8px #4dc3ff}
+.keep{background:#121216;border-radius:16px;padding:12px;margin-top:10px}
+.keep .qq{font-weight:800;margin-bottom:6px}
+.scale{margin:14px 0 6px}
+.scale .ends{display:flex;justify-content:space-between;font-size:13px;font-weight:800;opacity:.95;margin-bottom:6px}
+.scale .track{position:relative;height:16px;border-radius:10px;background:linear-gradient(90deg,#4dc3ff,#b98bff,#ff5fa0)}
+.scale .mk{position:absolute;top:50%;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;background:#fff;color:#222;font-size:13px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px #0008}
+.scale .mk.t{background:#ffd24d;width:36px;height:36px;font-size:15px;z-index:2}
+.nums{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin-top:10px}
+.nums button{min-height:44px;padding:0;border-radius:10px;background:#ffffff22;color:#fff;font-weight:900}
+.earn{font-size:13px;color:var(--muted);line-height:1.6}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="sheetHost"></div>
+<input type="file" id="photoFile" accept="image/*" class="hidden">
+
+<script>
+'use strict';
+const UI = {
+  en: {
+    tagline: 'Games for two, near or far.', start: "Let's go", save: 'Save', name: 'Your name', photo: 'Profile picture',
+    choosePhoto: 'Upload photo', removePhoto: 'Remove', orEmoji: 'or pick an emoji', color: 'Color', language: 'Language',
+    yourCode: 'Your friend code', addFriend: 'Add a friend', codePlaceholder: 'Friend code', add: 'Add',
+    requests: 'Friend requests', accept: 'Accept', decline: 'Decline', friends: 'Friends',
+    noFriends: 'No friends yet. Share your code to play together.', play: 'Play', rooms: 'Your rooms',
+    joinRoom: 'Join a room', roomCode: 'Room code', join: 'Join', newRoom: 'Start a new room', open: 'Open', noRooms: 'No rooms yet.',
+    waitJoin: 'Waiting for the other player to join', shareCode: 'Share this code with them', copy: 'Copy code', copied: 'Copied',
+    pickGame: 'Pick a game', whoPlays: "Who's playing?", partners: 'Couples 💞', friendsAud: 'Party 🎉', audHintC: 'Games for two, near or far.', audHintF: 'Games for friends, 2 to 8 players.', sweet: 'Sweet', spicy: 'Spicy 🌶', spiceHint: 'Spicy adds flirty prompts. Turn it off when friends play.',
+    prompts: 'prompts', settingsTitle: 'Your profile', chat: 'Chat', lookBack: 'Look back', back: 'Back', close: 'Close',
+    changeGame: 'Change game', next: 'Next prompt', waitingFor: 'Waiting for {name}…', sent: 'Answer sent',
+    writeOwn: 'Write your own…', send: 'Send', guessHint: 'Now guess what {name} picked.', guessWriteHint: 'Now guess what {name} wrote.',
+    yourGuess: 'Type your guess…', yourAnswer: 'Type your answer…', theirGuess: 'Guess', matched: 'You matched!', differ: 'Different answers. Talk about it!',
+    agreed: 'You agree!', disagreed: 'You pointed different ways. Tell them why!', typeMsg: 'Say something…',
+    noHistory: 'Revealed prompts will show up here.', signOut: 'Sign out', promptN: 'Prompt {n}', partnerReady: '{name} answered',
+    youGot: '+1 point', roomFull: 'Room', signupNote: 'Your profile stays on this device.', welcome: 'Create your profile',
+    you: 'You', edit: 'Edit profile', yes: 'Yes', no: 'No',
+    heat0: 'Sweet 🍬', heat1: 'Spicy 🌶', heat2: 'Naughty 🔥', heatHint0: 'Cute and clean.', heatHint1: 'Flirty and suggestive.', heatHint2: 'Adult, but not graphic. Players only.',
+    sips: '🍺 Sips mode', sipsHint: 'Never Have I Ever: take a sip when you own up. Off by default. Drink responsibly.',
+    tagSweet: '💗 Partner', tagFriends: '🎉 Friends', tagSpicy: '🌶 Spicy',
+    howPlay: 'How are you playing?', online: 'Online', passPlay: 'Pass & Play', soon: 'soon',
+    roomLabel: 'Room', playersN: '{n} of {max} players', inviteMore: 'Share the code to let more people join.',
+    waitingMany: 'Waiting for {names}…', sitOut: "You're out. Watch the others finish!",
+    winnerIs: '🏆 {name} wins!', noWinner: 'Everyone ran out of fingers. Nobody wins!', playAgain: 'Play again',
+    drink: '🍺 Drink', fingers: 'fingers', haveDone: 'Has done it', neverDone: 'Never',
+    flag: '👎 Bad prompt', flagged: 'Thanks! We will fix it.', guessAbout: 'Guess about {name}', mostVotes: 'Most votes: {names}',
+    ageTitle: 'Adults only', ageBody: 'This game has flirty and adult prompts. Are you 18 or older?', ageYes: "Yes, I'm 18+", ageNo: 'No', ageSorry: 'Sorry, this game is for adults only.',
+    welcome2: 'Welcome to Between Us', welcomeSub: 'Create an account to keep your profile and friends on any phone, or play without one.',
+    createAccount: 'Create account', logIn: 'Log in', guest: 'Continue without account', stayLogged: 'We keep you logged in on this device, so you only do this once.',
+    email: 'Email', username: 'Username', password: 'Password', emailOrUser: 'Email or username', newPass: 'New password',
+    registerSub: 'Your profile and friends sync when you log in on any device.', loginSub: "We'll remember you on this device.", welcomeBack: 'Welcome back',
+    forgot: 'Forgot password?', newHere: 'New here? Create an account', haveAcc: 'Already have an account? Log in',
+    verifyTitle: 'Check your email', verifySub: 'We sent a 6-digit code to {email}.', code: '6-digit code', confirm: 'Confirm', resend: 'Send a new code', resent: 'New code sent',
+    forgotTitle: 'Reset your password', forgotSub: 'Enter your email and we will send you a code.', sendCode: 'Send code', resetTitle: 'Choose a new password', resetBtn: 'Save password',
+    passHint: 'At least 8 characters.', userHint: '3 to 20 letters, numbers or _',
+    setupTitle: 'Set up your profile', finish: 'Finish', accountTitle: 'Your account', saveProfileTitle: 'Save your profile',
+    saveProfileBody: 'You are playing as a guest. Create an account to keep your profile, friends and rooms on any phone.',
+    guestOutTitle: 'Sign out of a guest profile?', guestOutBody: 'A guest profile is only saved on this device. If you sign out, you lose it and your rooms.',
+    signOutAnyway: 'Sign out anyway', cancel: 'Cancel', photoBtn: 'Photo', emojiBtn: 'Emoji', changePhoto: 'Change photo',
+    cropTitle: 'Position your photo', cropHint: 'Drag to move. Use the slider to zoom.', games: 'Games', switchTitle: 'Switch game?', switchBody: 'Scores for this game will reset.', switchBtn: 'Switch game',
+    findFriends: 'Find friends', searchUser: 'Search by username', orCode: 'Or add by friend code', noResults: 'No players found.',
+    boxCouples: '💞 Couples', boxCouplesSub: '2 players', boxGroup: '🎉 Group', boxGroupSub: '2 to 8 players', boxDrinking: '🍺 Drinking', boxDrinkingSub: 'sips turn on', boxNaughty: '🔥 Naughty', boxNaughtySub: 'heat goes to max',
+    hotYour: "🔥 You're in the hot seat! Answer honestly, or skip and sip.", hotGuess: 'Will {name} answer or sip? Place your bet.', hotWait: 'Waiting for the others to place their bets…', skipBtn: '🍺 Skip and sip', answerBtn: 'Answer', hotSeat: '🔥 Hot seat', bet: 'Bet', ruleSpill: '🍺 Skip = sip. Wrong bet = sip.', ruleTtl: '🍺 Fooled = sip. Nobody fooled = the writer sips.',
+    ttlYour: '✍️ Your turn! Write two truths and one lie. Tap the lie.', ttlHint: 'Tap 🤥 next to the lie.', ttlSubmit: 'Lock it in', ttlPh: 'Statement {n}', ttlPick: 'Which one is the lie? Tap it.', ttlWait: 'Waiting for the others to guess…', ttlLie: 'The lie', ttlTruth: 'Truth', ttlFooled: 'Fooled {n}',
+    previewInvite: 'Invite {name} (preview)',
+    whoHint: 'Who wrote what? Match each answer to a player.', whoSubmit: 'Lock in my guesses', whoRight: '{n} right', whoWrote: 'Written by', level: 'Level {n}', lvl1: 'Warm up', lvl2: 'Connect', lvl3: 'Go deep', whoAnon: 'Answer {n}',
+    needs2: 'Needs exactly 2', upTo: 'Up to {n} players', players2: '{a}-{b} players',
+    yourTurn: '🎯 Your turn! Pick your answer.', theirTurn: "It's {name}'s turn.", othersGuessing: 'Everyone else is guessing what you picked…', spotPicked: 'Picked',
+    ruleWyr: '🍺 Minority drinks. Even split: nobody drinks.', ruleMlt: '🍺 Most votes drinks.', ruleNhie: '🍺 Own up and drink.', ruleGuess: '🍺 Wrong guess: drink.',
+    guessWaitHint: 'Guess what {name} picked.', guessWriteWho: 'Guess what {name} wrote.', withN: '{n} players',
+  },
+  pt: {
+    tagline: 'Jogos para dois, perto ou longe.', start: 'Vamos lá', save: 'Salvar', name: 'Seu nome', photo: 'Foto de perfil',
+    choosePhoto: 'Enviar foto', removePhoto: 'Remover', orEmoji: 'ou escolha um emoji', color: 'Cor', language: 'Idioma',
+    yourCode: 'Seu código de amizade', addFriend: 'Adicionar amigo', codePlaceholder: 'Código de amizade', add: 'Adicionar',
+    requests: 'Pedidos de amizade', accept: 'Aceitar', decline: 'Recusar', friends: 'Amigos',
+    noFriends: 'Nenhum amigo ainda. Compartilhe seu código para jogarem juntos.', play: 'Jogar', rooms: 'Suas salas',
+    joinRoom: 'Entrar numa sala', roomCode: 'Código da sala', join: 'Entrar', newRoom: 'Criar nova sala', open: 'Abrir', noRooms: 'Nenhuma sala ainda.',
+    waitJoin: 'Esperando a outra pessoa entrar', shareCode: 'Compartilhe este código', copy: 'Copiar código', copied: 'Copiado',
+    pickGame: 'Escolha um jogo', whoPlays: 'Quem está jogando?', partners: 'Casal 💞', friendsAud: 'Festa 🎉', audHintC: 'Jogos para dois, perto ou longe.', audHintF: 'Jogos para amigos, de 2 a 8 jogadores.', sweet: 'Fofo', spicy: 'Ousado 🌶', spiceHint: 'Ousado adiciona perguntas provocantes. Desligue quando amigos jogarem.',
+    prompts: 'perguntas', settingsTitle: 'Seu perfil', chat: 'Chat', lookBack: 'Rever', back: 'Voltar', close: 'Fechar',
+    changeGame: 'Trocar de jogo', next: 'Próxima', waitingFor: 'Esperando {name}…', sent: 'Resposta enviada',
+    writeOwn: 'Escreva a sua…', send: 'Enviar', guessHint: 'Agora adivinhe o que {name} escolheu.', guessWriteHint: 'Agora adivinhe o que {name} escreveu.',
+    yourGuess: 'Digite seu palpite…', yourAnswer: 'Digite sua resposta…', theirGuess: 'Palpite', matched: 'Vocês combinaram!', differ: 'Respostas diferentes. Conversem!',
+    agreed: 'Vocês concordam!', disagreed: 'Apontaram para lados diferentes. Expliquem!', typeMsg: 'Escreva algo…',
+    noHistory: 'As perguntas reveladas aparecem aqui.', signOut: 'Sair', promptN: 'Pergunta {n}', partnerReady: '{name} respondeu',
+    youGot: '+1 ponto', roomFull: 'Sala', signupNote: 'Seu perfil fica neste aparelho.', welcome: 'Crie seu perfil',
+    you: 'Você', edit: 'Editar perfil', yes: 'Sim', no: 'Não',
+    heat0: 'Fofo 🍬', heat1: 'Ousado 🌶', heat2: 'Safado 🔥', heatHint0: 'Fofo e leve.', heatHint1: 'Provocante e sugestivo.', heatHint2: 'Adulto, sem ser explícito. Só para quem joga.',
+    sips: '🍺 Modo gole', sipsHint: 'Eu Nunca: tome um gole quando confessar. Desligado por padrão. Beba com responsabilidade.',
+    tagSweet: '💗 Casal', tagFriends: '🎉 Amigos', tagSpicy: '🌶 Ousado',
+    howPlay: 'Como vocês vão jogar?', online: 'Online', passPlay: 'Passa o celular', soon: 'em breve',
+    roomLabel: 'Sala', playersN: '{n} de {max} jogadores', inviteMore: 'Compartilhe o código para entrar mais gente.',
+    waitingMany: 'Esperando {names}…', sitOut: 'Você saiu. Veja os outros terminarem!',
+    winnerIs: '🏆 {name} venceu!', noWinner: 'Todo mundo ficou sem dedos. Ninguém venceu!', playAgain: 'Jogar de novo',
+    drink: '🍺 Beba', fingers: 'dedos', haveDone: 'Já fez', neverDone: 'Nunca',
+    flag: '👎 Pergunta ruim', flagged: 'Valeu! Vamos corrigir.', guessAbout: 'Palpite sobre {name}', mostVotes: 'Mais votos: {names}',
+    ageTitle: 'Só para adultos', ageBody: 'Este jogo tem perguntas provocantes e adultas. Você tem 18 anos ou mais?', ageYes: 'Sim, tenho 18+', ageNo: 'Não', ageSorry: 'Desculpe, este jogo é só para adultos.',
+    welcome2: 'Bem-vindo ao Between Us', welcomeSub: 'Crie uma conta para manter seu perfil e amigos em qualquer celular, ou jogue sem conta.',
+    createAccount: 'Criar conta', logIn: 'Entrar', guest: 'Continuar sem conta', stayLogged: 'Mantemos você conectado neste aparelho, então você só faz isso uma vez.',
+    email: 'E-mail', username: 'Nome de usuário', password: 'Senha', emailOrUser: 'E-mail ou usuário', newPass: 'Nova senha',
+    registerSub: 'Seu perfil e amigos sincronizam quando você entra em qualquer aparelho.', loginSub: 'Vamos lembrar de você neste aparelho.', welcomeBack: 'Bem-vindo de volta',
+    forgot: 'Esqueceu a senha?', newHere: 'Novo por aqui? Crie uma conta', haveAcc: 'Já tem conta? Entrar',
+    verifyTitle: 'Confira seu e-mail', verifySub: 'Enviamos um código de 6 dígitos para {email}.', code: 'Código de 6 dígitos', confirm: 'Confirmar', resend: 'Enviar novo código', resent: 'Novo código enviado',
+    forgotTitle: 'Redefinir senha', forgotSub: 'Digite seu e-mail e enviaremos um código.', sendCode: 'Enviar código', resetTitle: 'Escolha uma nova senha', resetBtn: 'Salvar senha',
+    passHint: 'Pelo menos 8 caracteres.', userHint: '3 a 20 letras, números ou _',
+    setupTitle: 'Configure seu perfil', finish: 'Concluir', accountTitle: 'Sua conta', saveProfileTitle: 'Salve seu perfil',
+    saveProfileBody: 'Você está jogando como convidado. Crie uma conta para manter perfil, amigos e salas em qualquer celular.',
+    guestOutTitle: 'Sair do perfil de convidado?', guestOutBody: 'Um perfil de convidado fica salvo só neste aparelho. Se sair, você perde ele e suas salas.',
+    signOutAnyway: 'Sair mesmo assim', cancel: 'Cancelar', photoBtn: 'Foto', emojiBtn: 'Emoji', changePhoto: 'Trocar foto',
+    cropTitle: 'Posicione sua foto', cropHint: 'Arraste para mover. Use o controle para dar zoom.', games: 'Jogos', switchTitle: 'Trocar de jogo?', switchBody: 'A pontuação deste jogo será zerada.', switchBtn: 'Trocar de jogo',
+    findFriends: 'Encontrar amigos', searchUser: 'Buscar por usuário', orCode: 'Ou adicione pelo código de amizade', noResults: 'Nenhum jogador encontrado.',
+    boxCouples: '💞 Casal', boxCouplesSub: '2 jogadores', boxGroup: '🎉 Grupo', boxGroupSub: '2 a 8 jogadores', boxDrinking: '🍺 Bebida', boxDrinkingSub: 'liga os goles', boxNaughty: '🔥 Safado', boxNaughtySub: 'calor no máximo',
+    hotYour: '🔥 Você está na berlinda! Responda com sinceridade ou pule e beba.', hotGuess: '{name} vai responder ou beber? Faça sua aposta.', hotWait: 'Esperando os outros apostarem…', skipBtn: '🍺 Pular e beber', answerBtn: 'Responder', hotSeat: '🔥 Na berlinda', bet: 'Aposta', ruleSpill: '🍺 Pulou = bebe. Aposta errada = bebe.', ruleTtl: '🍺 Enganado = bebe. Ninguém enganado = quem escreveu bebe.',
+    ttlYour: '✍️ Sua vez! Escreva duas verdades e uma mentira. Toque na mentira.', ttlHint: 'Toque em 🤥 ao lado da mentira.', ttlSubmit: 'Confirmar', ttlPh: 'Frase {n}', ttlPick: 'Qual é a mentira? Toque nela.', ttlWait: 'Esperando os outros adivinharem…', ttlLie: 'A mentira', ttlTruth: 'Verdade', ttlFooled: 'Enganou {n}',
+    previewInvite: 'Convidar {name} (prévia)',
+    whoHint: 'Quem escreveu o quê? Ligue cada resposta a um jogador.', whoSubmit: 'Confirmar palpites', whoRight: '{n} certos', whoWrote: 'Escrito por', level: 'Nível {n}', lvl1: 'Aquecimento', lvl2: 'Conexão', lvl3: 'Mais fundo', whoAnon: 'Resposta {n}',
+    needs2: 'Precisa de 2', upTo: 'Até {n} jogadores', players2: '{a}-{b} jogadores',
+    yourTurn: '🎯 Sua vez! Escolha sua resposta.', theirTurn: 'Vez de {name}!', othersGuessing: 'Os outros estão adivinhando o que você escolheu…', spotPicked: 'Escolheu',
+    ruleWyr: '🍺 Quem está em minoria bebe. Empate: ninguém bebe.', ruleMlt: '🍺 Quem teve mais votos bebe.', ruleNhie: '🍺 Confessou, bebe.', ruleGuess: '🍺 Errou o palpite: bebe.',
+    guessWaitHint: 'Adivinhe o que {name} escolheu.', guessWriteWho: 'Adivinhe o que {name} escreveu.', withN: '{n} jogadores',
+  },
+};
+
+Object.assign(UI.en, {
+  worldCouple: 'Couples 💞', worldParty: 'Party 🎉', you: 'You', youAnd: 'You & {name}', streak: 'day streak', sparksL: 'sparks', skipsL: 'skips left',
+  todayQ: "Today's question", dailySend: 'Send', dailyPh: 'Your answer…', yourAns: 'You', waitingOnP: 'Waiting on {name}. Answers show when you both reply.', theyAnsweredHint: '{name} already answered. Your turn!',
+  dailyDone: '🔥 Streak kept today · +10 sparks', keepIt: '⭐ Keep', kept: 'Saved to keepsakes ⭐', playTogether: 'Play together', ourPlace: 'Our Place', keepsakes: 'Keepsakes', roomCodeBtn: 'Room code',
+  noPartner: 'Add your partner as a friend to unlock your shared space: a daily question, a streak, Our Place and keepsakes.', addPartnerBelow: 'Find them below by username or friend code.',
+  newParty: 'New party room', partyHint: 'Friends join with the code, no account needed. 3+ players unlock Funniest Answer and Who Said It.',
+  placeTitle: 'Our Place', placeHint: 'Tap a spot to decorate. You both share one room and one sparks wallet.', themes: 'Wall & floor', frames: 'Your avatar frame', owned: 'Owned', useIt: 'Use', clearSpot: 'Clear this spot',
+  earnTitle: 'How to earn sparks', earnBody: 'Answer the daily question together: +10 · Every round you play together: +2 · Every 7-day streak: +15 bonus. You get 2 free skip days a week, so one busy day never breaks your streak.',
+  keepsTitle: 'Keepsakes', keepsEmpty: 'Tap ⭐ Keep on any answer you want to remember. They land here for both of you.', remove: 'Remove',
+  shelfCouple: '💞 Couples games', shelfParty: '🎉 Party games', playingAs: 'Playing as', switchTo: 'Switch to {w}', tagSips: '🍺 sips', tagSpicy: '🔥 spicy',
+  meldYour: '🧠 Your secret spot is {n}. Give a clue that points there.', meldCluePh: 'One word or a short clue', meldWait: '{name} is thinking of a clue…', meldGuess: 'Clue: “{clue}”. Where on the scale?', meldWaitG: 'Waiting for guesses…', meldTarget: '🎯 Secret spot: {n}', meldScore: 'Exact = 3 · off by 1 = 2 · off by 2 = 1',
+  funnyVote: 'Vote for the funniest one (not yours).', votes: '😂 {n}', funnyWin: '😂 Funniest: {names}', ruleMeld: '🍺 Off by 3 or more = sip. Nobody close = clue giver sips.', ruleFunny: '🍺 No votes = sip.',
+  nextDayPreview: '⏭ Preview: jump to tomorrow', trLabel: '🌐 Translate', trOff: 'Off', original: 'Original', trFail: 'Translation is not available right now.', missed: '❌ missed', ptsN: '+{n} points', saidAloud: '🗣 I said it out loud', saidAloudT: '🗣 Said it out loud', storyTime: '📖 Only {name}! Story time: tell it or sip.', spicyLock: '🌶 Needs Spicy', spicyNeeded: 'Spill or Sip plays at Spicy or Naughty. Switch the heat to Spicy?', switchHeat: 'Switch to Spicy', twoPlayers: '2 players', unlockMore: 'invite {n} more',
+});
+Object.assign(UI.pt, {
+  worldCouple: 'Casal 💞', worldParty: 'Festa 🎉', you: 'Você', youAnd: 'Você & {name}', streak: 'dias seguidos', sparksL: 'faíscas', skipsL: 'folgas',
+  todayQ: 'Pergunta do dia', dailySend: 'Enviar', dailyPh: 'Sua resposta…', yourAns: 'Você', waitingOnP: 'Esperando {name}. As respostas aparecem quando os dois responderem.', theyAnsweredHint: '{name} já respondeu. Sua vez!',
+  dailyDone: '🔥 Sequência mantida hoje · +10 faíscas', keepIt: '⭐ Guardar', kept: 'Guardado nas lembranças ⭐', playTogether: 'Jogar juntos', ourPlace: 'Nosso Cantinho', keepsakes: 'Lembranças', roomCodeBtn: 'Código da sala',
+  noPartner: 'Adicione seu amor como amigo para liberar o espaço de vocês: pergunta do dia, sequência, Nosso Cantinho e lembranças.', addPartnerBelow: 'Encontre abaixo pelo usuário ou código de amigo.',
+  newParty: 'Nova sala de festa', partyHint: 'Amigos entram com o código, sem precisar de conta. Com 3+ jogadores libera Resposta Mais Engraçada e Quem Disse.',
+  placeTitle: 'Nosso Cantinho', placeHint: 'Toque num lugar para decorar. Vocês dividem um cantinho e uma carteira de faíscas.', themes: 'Parede e piso', frames: 'Moldura do seu avatar', owned: 'Seu', useIt: 'Usar', clearSpot: 'Limpar este lugar',
+  earnTitle: 'Como ganhar faíscas', earnBody: 'Responder a pergunta do dia juntos: +10 · Cada rodada jogada juntos: +2 · A cada 7 dias seguidos: +15 de bônus. Vocês têm 2 folgas por semana, então um dia corrido não quebra a sequência.',
+  keepsTitle: 'Lembranças', keepsEmpty: 'Toque em ⭐ Guardar em qualquer resposta que queiram lembrar. Elas ficam aqui para os dois.', remove: 'Remover',
+  shelfCouple: '💞 Jogos de casal', shelfParty: '🎉 Jogos de festa', playingAs: 'Jogando como', switchTo: 'Mudar para {w}', tagSips: '🍺 goles', tagSpicy: '🔥 ousado',
+  meldYour: '🧠 Seu ponto secreto é {n}. Dê uma dica que aponte pra lá.', meldCluePh: 'Uma palavra ou dica curta', meldWait: '{name} está pensando numa dica…', meldGuess: 'Dica: “{clue}”. Onde fica na escala?', meldWaitG: 'Esperando os palpites…', meldTarget: '🎯 Ponto secreto: {n}', meldScore: 'Na mosca = 3 · errou por 1 = 2 · por 2 = 1',
+  funnyVote: 'Vote na mais engraçada (não a sua).', votes: '😂 {n}', funnyWin: '😂 Mais engraçada: {names}', ruleMeld: '🍺 Errou por 3 ou mais = bebe. Ninguém chegou perto = quem deu a dica bebe.', ruleFunny: '🍺 Sem votos = bebe.',
+  nextDayPreview: '⏭ Prévia: pular para amanhã', trLabel: '🌐 Traduzir', trOff: 'Não', original: 'Original', trFail: 'A tradução não está disponível agora.', missed: '❌ errou', ptsN: '+{n} pontos', saidAloud: '🗣 Falei em voz alta', saidAloudT: '🗣 Falou em voz alta', storyTime: '📖 Só {name}! Hora da história: conta ou bebe.', spicyLock: '🌶 Só no Ousado', spicyNeeded: 'Conta ou Bebe é jogado no Ousado ou Safado. Mudar para Ousado?', switchHeat: 'Mudar para Ousado', twoPlayers: '2 jogadores', unlockMore: 'chame +{n}',
+});
+const S = { token: localStorage.getItem('cg_token'), me: null, meta: null, lang: localStorage.getItem('cg_lang') || ((navigator.language || '').toLowerCase().startsWith('pt') ? 'pt' : 'en'),
+  code: null, view: null, msgs: [], lastMsgId: 0, seenMsgId: 0, sig: '', timer: null, busy: false, draft: null };
+const app = document.getElementById('app');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const t = (k, v = {}) => { let s = (UI[S.lang] && UI[S.lang][k]) || UI.en[k] || k; for (const [a, b] of Object.entries(v)) s = s.replace('{' + a + '}', b); return s; };
+const frameOf = (p) => (S.frames && p && p.id && S.frames[p.id] && S.frames[p.id] !== 'none' ? ' fr-' + S.frames[p.id] : '');
+const avatar = (p, cls = '') => (cls = cls + frameOf(p), p.photo)
+  ? `<span class="av ${cls}" style="background:${esc(p.color)}"><img alt="" src="${esc(p.photo)}"></span>`
+  : `<span class="av ${cls}" style="background:${esc(p.color)}">${esc(p.avatar)}</span>`;
+function toast(msg) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg; document.body.appendChild(el); setTimeout(() => el.remove(), 2400); }
+
+async function api(method, path, body) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (S.token) headers.Authorization = 'Bearer ' + S.token;
+  const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { if (res.status === 401 && S.token) signOut(true); throw new Error(data.error || 'Something went wrong'); }
+  return data;
+}
+function stopPolling() { clearInterval(S.timer); S.timer = null; S.code = null; }
+function signOut(silent) {
+  stopPolling(); localStorage.removeItem('cg_token'); localStorage.removeItem('cg_setup'); S.token = null; S.me = null; S.auth = null; S.draft = null;
+  location.hash = ''; route();
+}
+function closeSheet() { document.getElementById('sheetHost').innerHTML = ''; }
+function openSheet(html, lock) { document.getElementById('sheetHost').innerHTML = `<div class="sheet" ${lock ? '' : 'data-act="sheetBg"'}><div class="panel">${html}</div></div>`; }
+function confirmSheet(title, body, actions) { openSheet(`<h2>${title}</h2><p class="muted">${body}</p><div class="row wrap" style="margin-top:14px">${actions.map((a) => `<button class="${a.cls || 'alt'} grow" data-act="${a.act}">${a.label}</button>`).join('')}</div>`); }
+
+/* ---------- photo crop ---------- */
+function openCrop(file) {
+  const img = new Image(); const url = URL.createObjectURL(file);
+  img.onload = () => {
+    const V = 260, base = V / Math.min(img.naturalWidth, img.naturalHeight);
+    S.crop = { img, url, V, base, zoom: 1, ox: 0, oy: 0 };
+    const k = base; S.crop.ox = (V - img.naturalWidth * k) / 2; S.crop.oy = (V - img.naturalHeight * k) / 2;
+    openSheet(`<div class="top"><h2 style="margin:0">${t('cropTitle')}</h2></div><p class="muted" style="margin:0">${t('cropHint')}</p>
+      <div class="crop" id="cropBox"><img id="cropImg" alt="" src="${url}"><div class="mask"></div></div>
+      <input type="range" id="cropZoom" min="1" max="3" step="0.01" value="1">
+      <div class="row" style="margin-top:8px"><button class="ghost grow" data-act="cropCancel">${t('cancel')}</button><button class="grow" data-act="cropSave">${t('save')}</button></div>`, true);
+    bindCrop(); drawCrop();
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); toast('Could not read that image'); };
+  img.src = url;
+}
+function cropClamp() {
+  const c = S.crop, k = c.base * c.zoom, w = c.img.naturalWidth * k, h = c.img.naturalHeight * k;
+  c.ox = Math.min(0, Math.max(c.V - w, c.ox)); c.oy = Math.min(0, Math.max(c.V - h, c.oy));
+}
+function drawCrop() {
+  const c = S.crop; cropClamp(); const k = c.base * c.zoom, el = document.getElementById('cropImg'); if (!el) return;
+  el.style.width = c.img.naturalWidth + 'px'; el.style.height = c.img.naturalHeight + 'px';
+  el.style.transform = `translate(${c.ox}px,${c.oy}px) scale(${k})`;
+}
+function bindCrop() {
+  const box = document.getElementById('cropBox'), zoom = document.getElementById('cropZoom'); let drag = null;
+  box.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; box.setPointerCapture(e.pointerId); });
+  box.addEventListener('pointermove', (e) => { if (!drag) return; S.crop.ox += e.clientX - drag.x; S.crop.oy += e.clientY - drag.y; drag = { x: e.clientX, y: e.clientY }; drawCrop(); });
+  const end = () => { drag = null; };
+  box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+  zoom.addEventListener('input', () => {
+    const c = S.crop, k0 = c.base * c.zoom, cx = (c.V / 2 - c.ox) / k0, cy = (c.V / 2 - c.oy) / k0;
+    c.zoom = Number(zoom.value); const k1 = c.base * c.zoom; c.ox = c.V / 2 - cx * k1; c.oy = c.V / 2 - cy * k1; drawCrop();
+  });
+}
+function cropSave() {
+  const c = S.crop, k = c.base * c.zoom, out = document.createElement('canvas'); out.width = out.height = 192;
+  out.getContext('2d').drawImage(c.img, -c.ox / k, -c.oy / k, c.V / k, c.V / k, 0, 0, 192, 192);
+  S.draft.photo = out.toDataURL('image/jpeg', 0.82); S.draft.usePhoto = true;
+  URL.revokeObjectURL(c.url); S.crop = null; closeSheet(); renderProfileKeepName(S.pmode);
+}
+function cropCancel() { if (S.crop) URL.revokeObjectURL(S.crop.url); S.crop = null; closeSheet(); }
+
+/* ---------- profile (guest sign up, first-time setup, and edit) ---------- */
+function renderProfile(mode) {
+  stopPolling(); S.pmode = mode;
+  const editing = mode !== 'guest', me = editing ? S.me : null;
+  if (!S.draft) S.draft = { avatar: me ? me.avatar : S.meta.avatars[0], color: me ? me.color : S.meta.colors[0], photo: me ? me.savedPhoto : null, usePhoto: me ? me.usePhoto : true, lang: me ? me.lang : S.lang };
+  const d = S.draft, showPhoto = d.photo && d.usePhoto;
+  const header = mode === 'edit' ? `<div class="top"><button class="ghost sm" data-act="home">← ${t('back')}</button><button class="ghost sm" data-act="signOut">${t('signOut')}</button></div>`
+    : mode === 'setup' ? `<div class="brand"><div class="logo">💞</div><div><h1>${t('setupTitle')}</h1></div></div>`
+    : `<div class="top"><button class="ghost sm" data-act="authBack">← ${t('back')}</button></div><div class="brand"><div class="logo">💞</div><div><h1>Between Us</h1></div></div>`;
+  const account = mode !== 'edit' ? '' : (me.hasAccount
+    ? `<div class="card"><h2>${t('accountTitle')}</h2><div class="muted">@${esc(me.username || '')}<br>${esc(me.email || '')}</div></div>`
+    : `<div class="card"><h2>${t('saveProfileTitle')}</h2><p class="muted">${t('saveProfileBody')}</p><button class="wide" data-act="upgrade">${t('createAccount')}</button></div>`);
+  app.innerHTML = `${header}
+    <div class="card">
+      <h2>${mode === 'edit' ? t('settingsTitle') : t('welcome')}</h2>
+      <div class="center">
+        <div id="avPrev">${avatar({ photo: showPhoto ? d.photo : null, avatar: d.avatar, color: d.color }, 'lg')}</div>
+        <div class="photo-actions">
+          <button class="alt sm" data-act="pickPhoto">📷 ${d.photo ? t('changePhoto') : t('choosePhoto')}</button>
+          ${d.photo ? `<button class="ghost sm" data-act="removePhoto">${t('removePhoto')}</button>` : ''}
+        </div>
+        ${d.photo ? `<div class="seg" style="margin-top:10px;max-width:240px;margin-left:auto;margin-right:auto"><button class="${d.usePhoto ? 'on' : ''}" data-act="usePhoto" data-v="1">${t('photoBtn')}</button><button class="${d.usePhoto ? '' : 'on'}" data-act="usePhoto" data-v="0">${t('emojiBtn')}</button></div>` : ''}
+      </div>
+      <label class="field">${t('orEmoji')}</label>
+      <div class="pickers">${S.meta.avatars.map((a) => `<div class="e ${!showPhoto && a === d.avatar ? 'sel' : ''}" data-act="pickEmoji" data-v="${esc(a)}">${a}</div>`).join('')}</div>
+      <label class="field">${t('name')}</label>
+      <input id="pname" maxlength="24" value="${esc(me ? me.name : '')}" autocomplete="nickname">
+      <label class="field">${t('color')}</label>
+      <div class="swatches">${S.meta.colors.map((c) => `<span class="sw ${c === d.color ? 'sel' : ''}" data-act="pickColor" data-v="${c}" style="background:${c}"></span>`).join('')}</div>
+      <label class="field">${t('language')}</label>
+      <select id="plang"><option value="en" ${d.lang === 'en' ? 'selected' : ''}>English</option><option value="pt" ${d.lang === 'pt' ? 'selected' : ''}>Português (Brasil)</option></select>
+      ${mode === 'guest' ? `<p class="muted" style="margin-top:12px">${t('signupNote')}</p>` : ''}
+      <button class="wide" style="margin-top:12px" data-act="${editing ? 'saveProfile' : 'signup'}">${mode === 'setup' ? t('finish') : editing ? t('save') : t('start')}</button>
+    </div>${account}`;
+  document.getElementById('plang').addEventListener('change', (e) => { S.draft.lang = e.target.value; S.lang = e.target.value; renderProfileKeepName(S.pmode); });
+}
+function renderProfileKeepName(mode) {
+  const name = document.getElementById('pname') ? document.getElementById('pname').value : '';
+  renderProfile(mode);
+  document.getElementById('pname').value = name;
+}
+document.getElementById('photoFile').addEventListener('change', (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (f && S.draft) openCrop(f);
+});
+
+/* ---------- welcome, create account, log in, forgot password ---------- */
+const pwField = (id, ac, ph) => `<div class="pw"><input id="${id}" name="password" type="password" autocomplete="${ac}" placeholder="${ph}"><button type="button" data-act="togglePw" data-for="${id}">👁</button></div>`;
+function langToggle() {
+  return `<div class="langs"><button class="sm ${S.lang === 'en' ? 'alt' : 'ghost'}" data-act="setLang" data-v="en">English</button><button class="sm ${S.lang === 'pt' ? 'alt' : 'ghost'}" data-act="setLang" data-v="pt">Português</button></div>`;
+}
+function renderAuth() {
+  stopPolling();
+  const A = S.auth = S.auth || { step: 'welcome' };
+  const back = (to) => `<button class="ghost sm" data-act="authGo" data-v="${to}" style="margin-bottom:8px">← ${t('back')}</button>`;
+  let h = '';
+  if (A.step === 'welcome') {
+    h = `<div class="brand"><div class="logo">💞</div><div><h1>Between Us</h1><div class="muted">${t('tagline')}</div></div></div>
+      <div class="card"><h2>${t('welcome2')}</h2><p class="muted">${t('welcomeSub')}</p>
+      <button class="wide" style="margin-top:10px" data-act="authGo" data-v="register">${t('createAccount')}</button>
+      <button class="alt wide" style="margin-top:10px" data-act="authGo" data-v="login">${t('logIn')}</button>
+      <button class="linkbtn" style="margin-top:6px" data-act="guestStart">${t('guest')}</button>
+      <p class="muted center" style="font-size:12px">${t('stayLogged')}</p>${langToggle()}</div>`;
+  } else if (A.step === 'register') {
+    h = `${back(A.upgrade ? 'cancelUpgrade' : 'welcome')}<div class="card"><h2>${t('createAccount')}</h2><p class="muted">${t('registerSub')}</p>
+      <form id="authForm" data-form="doRegister" autocomplete="on">
+      <label class="field">${t('email')}</label><input id="aemail" name="email" type="email" autocomplete="email" value="${esc(A.email || '')}">
+      <label class="field">${t('username')}</label><input id="auser" name="username" maxlength="20" autocomplete="username" autocapitalize="none" value="${esc(A.username || '')}"><div class="muted" style="font-size:12px;margin-top:4px">${t('userHint')}</div>
+      <label class="field">${t('password')}</label>${pwField('apass', 'new-password', '••••••••')}<div class="muted" style="font-size:12px;margin-top:4px">${t('passHint')}</div>
+      <div class="err" id="aerr"></div><button class="wide" type="submit">${t('createAccount')}</button></form>
+      ${A.upgrade ? '' : `<button class="linkbtn" data-act="authGo" data-v="login">${t('haveAcc')}</button>`}</div>`;
+  } else if (A.step === 'verify') {
+    h = `<div class="card center"><div style="font-size:44px">📬</div><h2>${t('verifyTitle')}</h2><p class="muted">${t('verifySub', { email: esc(A.email) })}</p>
+      <form id="authForm" data-form="doVerify"><input id="acode" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="6" placeholder="${t('code')}" style="text-align:center;font-size:24px;letter-spacing:6px">
+      <div class="err" id="aerr"></div><button class="wide" type="submit">${t('confirm')}</button></form>
+      <button class="linkbtn" data-act="doResend">${t('resend')}</button></div>`;
+  } else if (A.step === 'login') {
+    h = `${back('welcome')}<div class="card"><h2>${t('welcomeBack')}</h2><p class="muted">${t('loginSub')}</p>
+      <form id="authForm" data-form="doLogin" autocomplete="on">
+      <label class="field">${t('emailOrUser')}</label><input id="alogin" name="username" autocomplete="username" autocapitalize="none" value="${esc(A.login || localStorage.getItem('cg_last_login') || '')}">
+      <label class="field">${t('password')}</label>${pwField('apass', 'current-password', '••••••••')}
+      <div class="err" id="aerr"></div><button class="wide" type="submit">${t('logIn')}</button></form>
+      <button class="linkbtn" data-act="authGo" data-v="forgot">${t('forgot')}</button>
+      <button class="linkbtn" data-act="authGo" data-v="register">${t('newHere')}</button></div>`;
+  } else if (A.step === 'forgot') {
+    h = `${back('login')}<div class="card"><h2>${t('forgotTitle')}</h2><p class="muted">${t('forgotSub')}</p>
+      <form id="authForm" data-form="doForgot"><label class="field">${t('email')}</label><input id="aemail" name="email" type="email" autocomplete="email" value="${esc(A.email || '')}">
+      <div class="err" id="aerr"></div><button class="wide" type="submit">${t('sendCode')}</button></form></div>`;
+  } else if (A.step === 'reset') {
+    h = `<div class="card"><h2>${t('resetTitle')}</h2><p class="muted">${t('verifySub', { email: esc(A.email) })}</p>
+      <form id="authForm" data-form="doReset"><label class="field">${t('code')}</label><input id="acode" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="6">
+      <label class="field">${t('newPass')}</label>${pwField('apass', 'new-password', '••••••••')}
+      <div class="err" id="aerr"></div><button class="wide" type="submit">${t('resetBtn')}</button></form></div>`;
+  }
+  app.innerHTML = h;
+}
+const val = (id) => (document.getElementById(id) || {}).value || '';
+const authErr = (m) => { const e = document.getElementById('aerr'); if (e) e.textContent = m; };
+async function authCall(path, body, upgrade) {
+  try { return await api('POST', path, body); } catch (e) { authErr(e.message); const err = new Error(e.message); err.handled = true; throw err; }
+}
+function rememberLogin(id, password) {
+  try { if (id) localStorage.setItem('cg_last_login', id); } catch (e) { /* ignore */ }
+  try { if (window.PasswordCredential && navigator.credentials && id && password) navigator.credentials.store(new PasswordCredential({ id, password, name: id })); } catch (e) { /* ignore */ }
+}
+function finishAuth(r, isNew) {
+  S.token = r.token; localStorage.setItem('cg_token', r.token); S.me = r.user;
+  if (!isNew) { S.lang = r.user.lang; localStorage.setItem('cg_lang', S.lang); }
+  if (isNew) localStorage.setItem('cg_setup', '1');
+  S.auth = null; S.draft = null; route();
+}
+
+/* ---------- home ---------- */
+const world = () => localStorage.getItem('cg_world') || 'couple';
+function renderHome() {
+  stopPolling();
+  const w = world();
+  app.innerHTML = `
+    <div class="top">
+      <div class="brand" style="margin:6px 0"><div class="logo">💞</div><h1 style="font-size:24px">Between Us</h1></div>
+      <button class="ghost sm" data-act="editProfile">${avatar(S.me, 'sm')}</button>
+    </div>
+    <div class="seg big"><button class="${w === 'couple' ? 'on' : ''}" data-act="setWorld" data-v="couple">${t('worldCouple')}</button><button class="${w === 'friends' ? 'on' : ''}" data-act="setWorld" data-v="friends">${t('worldParty')}</button></div>
+    ${w === 'couple' ? '<div id="coupleBox"><div class="card muted center">…</div></div>' : `
+      <button class="wide" data-act="newParty" style="min-height:60px;font-size:17px;margin-top:14px">🎉 ${t('newParty')}</button>
+      <div class="card"><h2>${t('joinRoom')}</h2>
+        <div class="row"><input id="joinCode" maxlength="6" placeholder="${t('roomCode')}" style="text-transform:uppercase"><button class="alt" data-act="joinRoom">${t('join')}</button></div>
+        <p class="muted" style="margin-top:10px">${t('partyHint')}</p></div>`}
+    <div class="sectionTitle">${t('rooms')}</div><div id="rooms"></div>
+    <div class="sectionTitle">${t('friends')}</div><div id="reqs"></div><div id="friends"></div>
+    <div class="card" id="findCard"><h2>${t('findFriends')}</h2>
+      <input id="fsearch" placeholder="${t('searchUser')}" autocapitalize="none" autocomplete="off"><div id="fresults"></div>
+      <label class="field">${t('orCode')}</label>
+      <div class="row"><input id="fcode" maxlength="6" placeholder="${t('codePlaceholder')}" style="text-transform:uppercase"><button class="alt" data-act="addFriend">${t('add')}</button></div>
+      <p class="muted" style="margin-top:8px">${t('yourCode')}: <span class="code">${esc(S.me.friendCode)}</span></p>
+    </div>`;
+  let st = null;
+  document.getElementById('fsearch').addEventListener('input', (e) => {
+    clearTimeout(st); const q = e.target.value.trim();
+    st = setTimeout(async () => {
+      const box = document.getElementById('fresults'); if (!box) return;
+      if (q.length < 2) { box.innerHTML = ''; return; }
+      try { const r = await api('GET', '/api/users/search?q=' + encodeURIComponent(q));
+        box.innerHTML = r.users.length ? r.users.map((p) => `<div class="row" style="margin-top:8px">${avatar(p, 'sm')}<div class="grow"><b>${esc(p.name)}</b><div class="muted">@${esc(p.username)}</div></div><button class="alt sm" data-act="addUser" data-id="${p.id}">${t('add')}</button></div>`).join('') : `<p class="muted">${t('noResults')}</p>`;
+      } catch (err) { /* ignore */ }
+    }, 300);
+  });
+  loadHome(); S.timer = setInterval(loadHome, 5000);
+}
+function partner() { const f = S.friends || []; return f.find((p) => p.id === localStorage.getItem('cg_partner')) || f[0] || null; }
+async function loadCouple() {
+  const p = partner(); if (!p) { S.couple = null; return null; }
+  const r = await api('GET', '/api/couple?with=' + encodeURIComponent(p.id));
+  S.couple = r.couple; S.frames = r.couple.frames; return r.couple;
+}
+function coupleHtml() {
+  const p = partner(), f = S.friends || [];
+  if (!p) return `<div class="card hero center"><div style="font-size:40px">💌</div><p>${t('noPartner')}</p><p class="muted">${t('addPartnerBelow')}</p></div>`;
+  const c = S.couple; if (!c) return `<div class="card muted center">…</div>`;
+  const d = c.daily;
+  let daily;
+  if (!d.mine) daily = `${d.theyAnswered ? `<p class="muted">${t('theyAnsweredHint', { name: esc(p.name) })}</p>` : ''}<div class="row"><input id="dailyIn" maxlength="280" placeholder="${t('dailyPh')}"><button data-act="sendDaily">${t('dailySend')}</button></div>`;
+  else if (!d.theirs) daily = `<div class="bub"><small>${t('yourAns')}</small>${esc(d.mine)}</div><div class="waiting"><span class="dot"></span><span>${t('waitingOnP', { name: esc(p.name) })}</span></div>`;
+  else daily = `<div class="bub"><small>${t('yourAns')}</small>${esc(d.mine)}</div><div class="bub"><small>${esc(p.name)}</small>${esc(d.theirs)}</div>
+    <div class="row" style="margin-top:10px"><span class="muted grow">${c.doneToday ? t('dailyDone') : ''}</span><button class="alt sm" data-act="keepDaily">${t('keepIt')}</button></div>`;
+  return `<div class="card hero">
+      ${f.length > 1 ? `<div class="pchips">${f.map((x) => `<button class="pchip ${x.id === p.id ? 'on' : ''}" data-act="pickPartner" data-id="${x.id}">${avatar(x, 'sm')}${esc(x.name)}</button>`).join('')}</div>` : ''}
+      <div class="duo">${avatar(S.me, 'lg')}<span class="heart">💞</span>${avatar(p, 'lg')}</div>
+      <div class="center"><b>${t('youAnd', { name: esc(p.name) })}</b></div>
+      <div class="stats"><div class="stat"><b>🔥 ${c.streak}</b><span>${t('streak')}</span></div><div class="stat"><b>✨ ${c.sparks}</b><span>${t('sparksL')}</span></div><div class="stat"><b>🧊 ${c.skipsLeft}</b><span>${t('skipsL')}</span></div></div>
+    </div>
+    <div class="card"><div class="sectionTitle" style="margin:0 0 4px">${t('todayQ')}</div><div class="qs">${esc(d.q)}</div>${daily}
+      ${typeof PREVIEW !== 'undefined' ? `<button class="linkbtn" data-act="previewNextDay">${t('nextDayPreview')}</button>` : ''}</div>
+    <div class="grid2">
+      <button data-act="invite" data-id="${p.id}" style="grid-column:1/-1;min-height:60px;flex-direction:row;font-size:17px"><i>▶️</i>${t('playTogether')}</button>
+      <button class="alt" data-act="goPlace"><i>🏠</i>${t('ourPlace')}</button>
+      <button class="alt" data-act="goKeeps"><i>⭐</i>${t('keepsakes')} · ${c.keeps.length}</button>
+    </div>`;
+}
+async function loadHome() {
+  if (!S.me || location.hash) return;
+  try {
+    const [f, r] = await Promise.all([api('GET', '/api/friends'), api('GET', '/api/rooms')]);
+    S.friends = f.friends;
+    const q = (id) => document.getElementById(id); if (!q('rooms')) return;
+    const put = (id, html) => { const el = q(id); if (el && el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; } };
+    if (q('coupleBox') && !(document.activeElement && document.activeElement.id === 'dailyIn')) {
+      try { await loadCouple(); } catch (e) { /* show last */ }
+      put('coupleBox', coupleHtml());
+    }
+    put('reqs', f.incoming.map((p) => `<div class="card row">${avatar(p)}<b class="grow">${esc(p.name)}</b>
+      <button class="sm" data-act="accept" data-id="${p.id}">${t('accept')}</button><button class="ghost sm" data-act="decline" data-id="${p.id}">${t('decline')}</button></div>`).join(''));
+    put('friends', f.friends.length ? f.friends.map((p) => `<div class="card row">${avatar(p)}<b class="grow">${esc(p.name)}</b>
+      <button class="alt sm" data-act="invite" data-id="${p.id}">${t('play')}</button></div>`).join('') : `<p class="muted" style="padding:0 4px">${t('noFriends')}</p>`);
+    put('rooms', r.rooms.length ? r.rooms.map((x) => `<div class="card row">${x.partner ? avatar(x.partner) : '<span class="av">⏳</span>'}
+      <div class="grow"><b>${x.partner ? esc(x.partner.name) + (x.count > 2 ? ' +' + (x.count - 2) : '') : t('waitJoin')}</b><div class="muted"><span class="code" style="letter-spacing:2px">${esc(x.code)}</span>${x.count > 2 ? ' · ' + t('withN', { n: x.count }) : ''}</div></div>
+      <button class="alt sm" data-act="openRoom" data-code="${esc(x.code)}">${t('open')}</button></div>`).join('') : `<p class="muted" style="padding:0 4px">${t('noRooms')}</p>`);
+  } catch (e) { /* keep last list */ }
+}
+
+/* ---------- our place + keepsakes ---------- */
+const SLOT_POS = { top: [50, 9, ''], wallL: [18, 32, ''], window: [50, 33, 'win'], wallR: [82, 32, ''], floorL: [14, 74, ''], floorC: [50, 72, 'big'], floorR: [86, 74, ''], pet: [32, 88, ''] };
+async function renderPlace() {
+  stopPolling();
+  app.innerHTML = `<div class="card muted center">…</div>`;
+  try { await loadFriendsOnce(); await loadCouple(); } catch (e) { toast(e.message); }
+  const c = S.couple; if (!c) { location.hash = ''; return; }
+  const th = c.catalog.themes.find((x) => x.id === c.theme) || c.catalog.themes[0];
+  const item = (id) => c.catalog.items.find((x) => x.id === id);
+  const price = (x) => (c.owned.includes(x.id) ? '✓' : '✨' + x.price);
+  const myFrame = c.frames[S.me.id] || 'none';
+  app.innerHTML = `
+    <div class="top"><button class="ghost sm" data-act="home">← ${t('back')}</button><span class="chip">✨ ${c.sparks} ${t('sparksL')}</span></div>
+    <h2 style="margin:8px 4px 0">🏠 ${t('placeTitle')}</h2><p class="muted" style="margin:4px">${t('placeHint')}</p>
+    <div class="roomview"><div class="wall" style="background:linear-gradient(180deg,${th.wall},${th.wall}cc)"></div><div class="floor" style="background:${th.floor}"></div>
+      ${c.catalog.slots.map((sl) => { const [x, y, cls] = SLOT_POS[sl]; const it = c.placed[sl] && item(c.placed[sl]);
+        return `<button class="slot ${cls} ${it ? '' : 'empty'}" style="left:${x}%;top:${y}%" data-act="pickSlot" data-slot="${sl}">${it ? it.icon : '+'}</button>`; }).join('')}
+    </div>
+    <div class="card"><div class="sectionTitle" style="margin:0 0 6px">${t('themes')}</div>
+      <div class="shop">${c.catalog.themes.map((x) => `<button class="${c.theme === x.id ? '' : 'alt'}" data-act="setTheme" data-id="${x.id}"><span style="display:inline-block;width:12px;height:12px;border-radius:4px;background:${x.wall};margin-right:4px"></span>${esc(x.name[S.lang])} ${price(x)}</button>`).join('')}</div>
+      <div class="sectionTitle" style="margin:14px 0 6px">${t('frames')}</div>
+      <div class="shop">${c.catalog.frames.map((x) => `<button class="${myFrame === x.id ? '' : 'alt'}" data-act="setFrame" data-id="${x.id}">${esc(x.name[S.lang])} ${price(x)}</button>`).join('')}</div>
+      <div class="row" style="margin-top:10px">${avatar(S.me)}<span class="muted">← ${esc(S.me.name)}</span></div></div>
+    <div class="card"><b>${t('earnTitle')}</b><p class="earn">${t('earnBody')}</p></div>`;
+}
+function slotSheet(slot) {
+  const c = S.couple;
+  const list = c.catalog.items.filter((x) => x.slot === slot);
+  openSheet(`<h2>${t('placeTitle')} · ✨ ${c.sparks}</h2><div class="scroll">${list.map((x) => `<div class="item" style="${!c.owned.includes(x.id) && x.price > c.sparks ? 'opacity:.45' : ''}"><span class="ic">${x.icon}</span><b class="grow">${esc(x.name[S.lang])}</b>
+      <button class="sm ${c.placed[slot] === x.id ? '' : 'alt'}" data-act="placeItem" data-slot="${slot}" data-id="${x.id}">${c.owned.includes(x.id) ? t('useIt') : '✨ ' + x.price}</button></div>`).join('')}
+    ${c.placed[slot] ? `<button class="ghost wide" style="margin-top:10px" data-act="placeItem" data-slot="${slot}" data-id="">${t('clearSpot')}</button>` : ''}</div>`);
+}
+async function coupleAct(act, body) {
+  const p = partner(); if (!p) return;
+  try { const r = await api('POST', '/api/couple/' + act, { with: p.id, ...body }); S.couple = r.couple; S.frames = r.couple.frames; return r.couple; } catch (e) { toast(e.message); return null; }
+}
+async function loadFriendsOnce() { if (!S.friends) S.friends = (await api('GET', '/api/friends')).friends; }
+async function renderKeeps() {
+  stopPolling();
+  try { await loadFriendsOnce(); await loadCouple(); } catch (e) { toast(e.message); }
+  const c = S.couple; if (!c) { location.hash = ''; return; }
+  app.innerHTML = `<div class="top"><button class="ghost sm" data-act="home">← ${t('back')}</button></div>
+    <h2 style="margin:8px 4px">⭐ ${t('keepsTitle')}</h2>
+    ${c.keeps.length ? c.keeps.map((k) => `<div class="keep"><div class="qq">${esc(k.q)}</div>${k.lines.map((l) => `<div class="bub"><small>${esc(l.name)}</small>${esc(l.text)}</div>`).join('')}
+      <div class="row" style="margin-top:6px"><span class="muted grow">${new Date(k.at).toLocaleDateString(S.lang === 'pt' ? 'pt-BR' : 'en-US')}</span><button class="ghost sm" data-act="unkeep" data-id="${k.id}">${t('remove')}</button></div></div>`).join('')
+      : `<div class="card muted center">${t('keepsEmpty')}</div>`}`;
+}
+
+/* ---------- room ---------- */
+function renderRoom(code) {
+  stopPolling();
+  S.code = code; S.view = null; S.msgs = []; S.lastMsgId = 0; S.seenMsgId = 0; S.sig = ''; S.barHtml = ''; S.lastCard = '';
+  app.innerHTML = `<div id="roomBar"></div><div id="stage"></div>`;
+  poll(); S.timer = setInterval(poll, 1500);
+}
+async function poll() {
+  if (!S.code) return;
+  try {
+    const data = await api('GET', `/api/rooms/${S.code}?since=${S.lastMsgId}`);
+    if (!S.code) return;
+    if (data.messages.length) { S.msgs.push(...data.messages); S.lastMsgId = data.messages[data.messages.length - 1].id; if (document.getElementById('chatList')) { S.seenMsgId = S.lastMsgId; renderChatList(); } }
+    S.view = data.view; renderBar(); renderStage();
+  } catch (e) { const s = document.getElementById('stage'); if (s && !S.view) s.innerHTML = `<div class="card muted">${esc(e.message)}</div>`; }
+}
+function unread() { return S.msgs.filter((m) => m.id > S.seenMsgId && m.userId !== S.view.me).length; }
+function renderBar() {
+  const v = S.view, n = unread();
+  const nh = v.mode === 'nhie';
+  const html = `
+    <div class="top"><button class="ghost sm" data-act="home">← ${t('back')}</button>
+      <div class="row"><button class="alt sm" data-act="openHistory" title="${t('lookBack')}">📜</button>
+      ${v.mode ? `<button class="alt sm" data-act="askLeave">🎮 ${t('games')}</button>` : ''}
+      <button class="alt sm" data-act="openChat">💬${n ? `<span class="badge">${n}</span>` : ''}</button></div></div>
+    <div class="card players">
+      ${v.players.map((p) => `<div class="pl" style="${nh && p.fingers === 0 ? 'opacity:.4' : ''}">${avatar(p, v.players.length > 2 ? 'sm' : '')}<div><b>${esc(p.name)}</b><span class="score">${nh ? '✋'.repeat(p.fingers) || '💀' : p.score + ' ★'}</span></div></div>`).join('')}
+    </div>`;
+  const el = document.getElementById('roomBar');
+  if (S.barHtml !== html) { S.barHtml = html; el.innerHTML = html; }
+}
+function renderStage(force) {
+  const v = S.view;
+  const sig = JSON.stringify([v.phase, v.mode, v.card && v.card.id, v.answered, v.guessed, v.ready, v.heat, v.sips, v.audience, v.players.map((p) => p.id), v.reveal && v.reveal.cardId, v.winner, v.spot && v.spot.id]);
+  if (sig === S.sig && !force) return; S.sig = sig;
+  const el = document.getElementById('stage');
+  if (!v.ready) {
+    el.innerHTML = `<div class="card center"><div style="font-size:44px">💌</div><h2>${t('waitJoin')}</h2><p class="muted">${t('shareCode')}</p>
+      <div class="code" style="font-size:34px;margin:8px 0">${esc(v.code)}</div><button class="alt" data-act="copyCode">${t('copy')}</button></div>`;
+    return;
+  }
+  if (v.phase === 'lobby') { el.innerHTML = lobbyHtml(v); return; }
+  const changed = S.lastCard !== (v.card && v.card.id) + v.phase;
+  S.lastCard = (v.card && v.card.id) + v.phase;
+  el.innerHTML = gameHtml(v);
+  if (changed) { const g = el.querySelector('.gamecard'); if (g) g.classList.add('enter'); }
+}
+const TAGS = { sweet: 'tagSweet', friends: 'tagFriends', spicy: 'tagSpicy' };
+function lobbyHtml(v) {
+  const party = v.audience === 'friends';
+  const n = v.players.length;
+  const shelf = (S.meta.shelves || {})[party ? 'friends' : 'couple'] || S.meta.games.map((g) => g.id);
+  const games = shelf.map((id) => S.meta.games.find((g) => g.id === id)).filter(Boolean);
+  const ok = (g) => { const [lo, hi] = g.players || [2, 8]; return n >= lo && n <= hi; };
+  const tiles = [...games.filter(ok), ...games.filter((g) => !ok(g))].map((g) => {
+    const [lo, hi] = g.players || [2, 8];
+    const why = n > hi ? t('upTo', { n: hi }) : n < lo ? t('unlockMore', { n: lo - n }) : '';
+    const tags = [g.minHeat && v.heat < g.minHeat ? t('spicyLock') : '', g.sips && v.sips ? t('tagSips') : ''].filter(Boolean).join(' ');
+    return `<button class="slim ${why ? 'off' : ''}" style="--c:${g.color}" ${why ? 'disabled' : `data-act="mode" data-v="${g.id}"`}><div class="ic">${g.icon}</div>
+      <div class="grow"><b>${esc(g.name[S.lang])}</b><span>${esc(g.desc[S.lang])}</span></div>${why || tags ? `<em>${why || tags}</em>` : ''}</button>`;
+  }).join('');
+  return `<div class="card"><div class="row"><div class="grow"><b>${t('roomLabel')} <span class="code">${esc(v.code)}</span></b><div class="muted">${party ? t('playersN', { n, max: v.maxPlayers }) : t('twoPlayers')}</div></div>
+      <button class="alt sm" data-act="copyCode">${t('copy')}</button></div>
+      <p class="muted" style="margin:8px 0 0">${t('inviteMore')}</p>
+      ${typeof PREVIEW !== 'undefined' && n < 3 ? `<button class="alt sm" style="margin-top:8px" data-act="previewInvite">➕ ${t('previewInvite', { name: v.players.some((p) => p.name === 'Biscuit') ? 'Fudge' : 'Biscuit' })}</button>` : ''}</div>
+    <div class="card">
+      <div class="seg seg3">${[0, 1, 2].map((h) => `<button class="${v.heat === h ? 'on' : ''}" data-act="heat" data-v="${h}">${t('heat' + h)}</button>`).join('')}</div>
+      <p class="muted" style="margin:8px 0 12px">${t('heatHint' + v.heat)}</p>
+      <div class="row wrap"><button class="chip btn ${v.sips ? 'on' : ''}" data-act="sips">${t('sips')}: ${v.sips ? 'ON' : 'OFF'}</button>
+      <button class="chip btn" data-act="audience" data-v="${party ? 'couple' : 'friends'}">${t('switchTo', { w: party ? t('worldCouple') : t('worldParty') })}</button></div>
+      ${v.sips ? `<p class="muted" style="margin:8px 0 0">${t('sipsHint')}</p>` : ''}</div>
+    <div class="box"><h3>${party ? t('shelfParty') : t('shelfCouple')}</h3>${tiles}</div>`;
+}
+const nameList = (arr) => arr.map(esc).join(', ');
+function gameHtml(v) {
+  const c = v.card, g = v.game, me = v.me;
+  const head = `<div class="tag"><span>${g.icon} ${esc(g.name)}</span><span style="margin-left:auto">${c.lvl ? t('level', { n: c.lvl }) + ' · ' + t('lvl' + c.lvl) : t('promptN', { n: v.played })}</span></div><div class="q">${esc(c.text)}</div>`;
+  let body = '';
+  const waitFor = () => `<div class="waiting"><span class="dot"></span><span>${t('sent')}. ${t('waitingMany', { names: nameList(v.waitingOn) })}</span></div>`;
+  const tname = v.target ? v.target.name : v.partnerName;
+  const spotName = v.spot ? v.spot.name : '';
+  const ruleKey = v.sips && { wyr: 'ruleWyr', mlt: 'ruleMlt', nhie: 'ruleNhie', guess: 'ruleGuess', spill: 'ruleSpill', ttl: 'ruleTtl', meld: 'ruleMeld', funny: 'ruleFunny' }[v.mode];
+  const rule = ruleKey ? `<div class="rule">${t(ruleKey)}</div>` : '';
+  const scale = (marks) => `<div class="scale"><div class="ends"><span>◀ ${esc(c.ends[0])}</span><span>${esc(c.ends[1])} ▶</span></div><div class="track">${marks.map((m) => `<span class="mk ${m.t ? 't' : ''}" style="left:${(m.n - 1) / 9 * 92 + 4}%">${m.label}</span>`).join('')}</div></div>`;
+  if (c.type === 'meld' && v.phase === 'answer') {
+    body = rule + (v.isSpot ? `<div class="turn">${t('meldYour', { n: v.meldTarget })}</div>` + scale([{ n: v.meldTarget, t: 1, label: v.meldTarget }])
+      + `<div class="row" style="margin-top:12px"><input id="writeIn" maxlength="40" placeholder="${t('meldCluePh')}" style="background:#00000044;border-color:#ffffff33"><button style="background:#fff;color:#2a1a4a" data-act="sendWrite">${t('send')}</button></div>`
+      : scale([]) + `<div class="waiting"><span class="dot"></span><span>${t('meldWait', { name: esc(spotName) })}</span></div>`);
+  } else if (c.type === 'meld' && v.phase === 'guess') {
+    body = rule + (v.isSpot ? scale([]) + `<div class="turn">${t('meldWaitG')}</div>` : `<div class="turn">${t('meldGuess', { clue: esc(v.meldClue) })}</div>` + scale([])
+      + (v.guessed[me] ? waitFor() : `<div class="nums">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<button data-act="meldPick" data-n="${n}">${n}</button>`).join('')}</div><p class="hint">${t('meldScore')}</p>`));
+  } else if (c.type === 'funny' && v.phase === 'guess') {
+    body = rule + (v.guessed[me] ? waitFor() : `<p class="hint">${t('funnyVote')}</p><div class="choices">${(v.anon || []).map((a) => `<button class="choice" data-act="funnyVote" data-k="${a.k}">${esc(a.text)}</button>`).join('')}</div>`);
+  } else if (c.type === 'whosaid' && v.phase === 'guess') {
+    if (v.guessed[me]) body = waitFor();
+    else {
+      const key = c.id + ':' + v.played;
+      if (!S.assign || S.assign.key !== key) S.assign = { key, map: {} };
+      const others = v.players.filter((p) => p.id !== me);
+      const done = v.anon.every((a) => S.assign.map[a.k]);
+      body = `<p class="hint">${t('whoHint')}</p>` + v.anon.map((a, i) => `<div class="tally"><div><b>${t('whoAnon', { n: i + 1 })}</b></div><div class="t" style="font-size:17px;font-weight:700;margin:4px 0 8px">${esc(a.text)}</div>
+        <div class="row wrap">${others.map((p) => `<button class="sm ${S.assign.map[a.k] === p.id ? '' : 'alt'}" data-act="assign" data-k="${a.k}" data-p="${p.id}">${esc(p.name)}</button>`).join('')}</div></div>`).join('')
+        + `<button class="wide" style="margin-top:14px;background:#fff;color:#2a1a4a" data-act="submitWho" ${done ? '' : 'disabled'}>${t('whoSubmit')}</button>`;
+    }
+  } else if (c.type === 'ttl' && v.phase === 'answer') {
+    const tkey = c.id + ':' + v.played; if (!S.ttl || S.ttl.key !== tkey) S.ttl = { key: tkey, lie: -1 };
+    body = rule + (v.isSpot ? `<div class="turn">${t('ttlYour')}</div><p class="hint">${t('ttlHint')}</p>` + [0, 1, 2].map((n) => `<div class="row" style="margin-top:8px"><input class="ttlIn" id="ttl${n}" maxlength="140" placeholder="${t('ttlPh', { n: n + 1 })}" style="background:#00000044;border-color:#ffffff33"><button class="sm ${S.ttl.lie === n ? '' : 'alt'}" data-act="ttlLie" data-n="${n}">🤥</button></div>`).join('') + `<button class="wide" style="margin-top:14px;background:#fff;color:#2a1a4a" data-act="ttlSend">${t('ttlSubmit')}</button>`
+      : `<div class="turn">${t('theirTurn', { name: esc(spotName) })}</div><div class="waiting"><span class="dot"></span><span>${t('waitingMany', { names: esc(spotName) })}</span></div>`);
+  } else if (c.type === 'ttl' && v.phase === 'guess') {
+    body = rule + (v.isSpot ? `<div class="turn">${t('ttlWait')}</div>` : `<div class="turn">${t('ttlPick')}</div>` + (v.guessed[me] ? waitFor() : `<div class="choices">${(v.ttl ? v.ttl.statements : []).map((x, i) => `<button class="choice" data-act="ttlPick" data-i="${i}">${esc(x)}</button>`).join('')}</div>`));
+  } else if (c.type === 'hotseat' && v.phase === 'answer') {
+    body = rule + (v.isSpot ? `<div class="turn">${t('hotYour')}</div>` + answerForm(c, false) : `<div class="turn">${t('theirTurn', { name: esc(spotName) })}</div><div class="waiting"><span class="dot"></span><span>${t('waitingMany', { names: esc(spotName) })}</span></div>`);
+  } else if (c.type === 'hotseat' && v.phase === 'guess') {
+    body = rule + (v.isSpot ? `<div class="turn">${t('hotWait')}</div>` : `<div class="turn">${t('hotGuess', { name: esc(spotName) })}</div>` + (v.guessed[me] ? waitFor() : answerForm(c, true)));
+  } else if (c.type === 'spotlight' && v.phase === 'answer') {
+    body = rule + (v.isSpot ? `<div class="turn">${t('yourTurn')}</div>` + answerForm(c, false) : `<div class="turn">${t('theirTurn', { name: esc(spotName) })}</div><div class="waiting"><span class="dot"></span><span>${t('waitingMany', { names: esc(spotName) })}</span></div>`);
+  } else if (c.type === 'spotlight' && v.phase === 'guess') {
+    body = rule + (v.isSpot ? `<div class="turn">${t('othersGuessing')}</div>` : `<div class="turn">${t('guessWaitHint', { name: esc(spotName) })}</div>` + (v.guessed[me] ? waitFor() : answerForm(c, true)));
+  } else if (v.phase === 'answer') {
+    if (v.outMe) body = `<div class="waiting"><span>💀 ${t('sitOut')}</span></div>`;
+    else body = rule + (v.answered[me] ? waitFor() : answerForm(c, false));
+  } else if (v.phase === 'guess') {
+    body = `<p class="hint">${c.type === 'write_guess' ? t('guessWriteWho', { name: esc(tname) }) : t('guessWaitHint', { name: esc(tname) })}</p>` + (v.guessed[me] ? waitFor() : answerForm(c, true));
+  } else if (v.phase === 'reveal' || v.phase === 'over') {
+    const R = v.reveal, rows = R.rows;
+    let extra = '';
+    if (R.tally) {
+      const max = Math.max(1, ...R.tally.map((x) => x.count));
+      extra += `<div class="tally">${R.tally.map((x) => `<div><div class="row"><span class="grow">${esc(x.label)}</span><b>${x.count}/${rows.length}</b></div><div class="bar"><i style="width:${Math.round(x.count / max * 100)}%"></i></div></div>`).join('')}</div>`;
+    }
+    if (c.type === 'mlt' && R.top && R.top.length) extra += `<div class="match">👉 ${t('mostVotes', { names: nameList(R.top) })}</div>`;
+    if (c.type === 'nhie') { const yes = rows.filter((r) => r.yes); if (yes.length === 1) extra += `<div class="match">${t('storyTime', { name: esc(yes[0].name) })}</div>`; }
+    const relative = (c.choices || []).some((x) => /\b(me|you|my|your|eu|você|meu|minha|seu|sua)\b/i.test(x.label || ''));
+    if (!relative && (c.type === 'pick' || c.type === 'yesno' || c.type === 'pick_write')) {
+      const first = rows[0].answer && rows[0].answer.toLowerCase();
+      const same = rows.every((r) => r.answer && r.answer.toLowerCase() === first);
+      extra += same ? `<div class="match">${v.audience === 'friends' ? '🎉' : '💞'} ${rows.length > 2 ? t('agreed') : t('matched')}</div>` : `<div class="nomatch">${t('differ')}</div>`;
+    }
+    if (c.type === 'ttl' && R.ttl) {
+      const fooled = rows.filter((r) => r.role === 'guesser' && !r.point).length;
+      extra += `<div class="tally">${R.ttl.statements.map((x, i) => `<div class="row" style="margin:4px 0"><span class="grow">${esc(x)}</span><b>${i === R.ttl.lie ? '🤥 ' + t('ttlLie') : '✅ ' + t('ttlTruth')}</b></div>`).join('')}</div><div class="match">${t('ttlFooled', { n: fooled })}</div>`;
+    }
+    if (c.type === 'meld' && R.meld) extra += scale([...rows.filter((r) => r.role === 'guesser' && r.n).map((r) => ({ n: r.n, label: esc(r.name.slice(0, 1)) })), { n: R.meld.target, t: 1, label: R.meld.target }]) + `<div class="match">${t('meldTarget', { n: R.meld.target })} · 💬 ${esc(R.meld.clue)}</div>`;
+    if (c.type === 'funny' && R.top && R.top.length) extra += `<div class="match">${t('funnyWin', { names: nameList(R.top) })}</div>`;
+    const nh = c.type === 'nhie';
+    body = `<div id="rows">` + rows.map((r) => { const p = v.players.find((x) => x.id === r.id);
+      const mark = v.sips && r.drink ? ` · ${t('drink')}` : '';
+      const label = c.type === 'funny' ? t('votes', { n: r.votes }) : c.type === 'meld' ? (r.role === 'spot' ? '🧠' : '🎯') : c.type === 'ttl' ? (r.role === 'spot' ? '✍️' : t('bet')) : c.type === 'spotlight' ? (r.role === 'spot' ? `🎯 ${t('spotPicked')}` : `${t('guessAbout', { name: esc(r.about) })}`) : c.type === 'hotseat' ? (r.role === 'spot' ? t('hotSeat') : t('bet')) : '';
+      return `<div class="ans">${avatar(p, 'sm')}<div class="grow"><b>${esc(r.name)}${nh && r.fingers != null ? ` · ✋ ${r.fingers}` : ''}${label ? ` · ${label}` : ''}</b><div class="t">${esc(r.answer ?? '—')}${(c.type === 'spotlight' || c.type === 'hotseat' || c.type === 'ttl' || c.type === 'meld') && r.role === 'guesser' ? (r.point ? ' ✅ ' + (r.point > 1 ? t('ptsN', { n: r.point }) : t('youGot')) : ' · ' + t('missed')) : ''}${mark}</div>
+      ${c.type === 'whosaid' ? `<div class="hint">✅ ${t('whoRight', { n: r.right })}</div>` : ''}
+      ${!['spotlight', 'hotseat', 'ttl', 'meld', 'funny'].includes(c.type) && r.guess != null ? `<div class="hint">${t('guessAbout', { name: esc(r.about) })}: ${esc(r.guess)} ${r.point ? '✅ ' + t('youGot') : ''}</div>` : ''}</div></div>`; }).join('') + `</div>` + extra;
+    if (v.phase === 'over') {
+      body += `<div class="win">${v.winner ? t('winnerIs', { name: esc(v.winner.name) }) : t('noWinner')}</div>
+        <button class="wide" style="margin-top:14px;background:#fff;color:#2a1a4a" data-act="mode" data-v="${esc(v.mode)}">${t('playAgain')}</button>`;
+    } else {
+      body += `<div class="row" style="margin-top:16px">${v.players.length === 2 ? `<button class="alt" style="background:#ffffff26;color:#fff" data-act="keepRound">${t('keepIt')}</button>` : ''}<button class="grow" style="background:#fff;color:#2a1a4a" data-act="next">${t('next')} →</button></div>`;
+    }
+  }
+  return `<div class="gamecard" style="--c:${g.color}">${head}${body}<div class="center"><button class="flag" data-act="flag" data-id="${esc(c.id)}">${t('flag')}</button></div></div>`;
+}
+function answerForm(c, isGuess) {
+  let html = '';
+  if (c.type === 'hotseat' && !isGuess) {
+    return `<div class="row" style="margin-top:12px"><input id="writeIn" maxlength="280" placeholder="${t('yourAnswer')}" style="background:#00000044;border-color:#ffffff33"><button style="background:#fff;color:#2a1a4a" data-act="sendWrite">${t('answerBtn')}</button></div>
+      <div class="row" style="margin-top:10px"><button class="alt grow" data-act="saidAloud">${t('saidAloud')}</button><button class="alt grow" data-act="skipHot">${t('skipBtn')}</button></div>`;
+  }
+  if (c.choices) html += `<div class="choices">${c.choices.map((x, i) => `<button class="choice" data-act="choose" data-idx="${i}">${esc(x.label)}</button>`).join('')}</div>`;
+  if (c.type === 'write' || c.type === 'write_guess' || c.type === 'pick_write' || c.type === 'whosaid' || c.type === 'funny') {
+    if (c.type === 'pick_write') html += `<div class="or">— ${t('writeOwn')} —</div>`;
+    html += `<div class="row" style="margin-top:12px"><input id="writeIn" maxlength="280" placeholder="${c.type === 'pick_write' ? t('writeOwn') : isGuess ? t('yourGuess') : t('yourAnswer')}" style="background:#00000044;border-color:#ffffff33"><button style="background:#fff;color:#2a1a4a" data-act="sendWrite">${t('send')}</button></div>`;
+  }
+  return html;
+}
+
+/* sheets */
+const TR_CHOICES = [['', 'trOff'], ['en', 'English'], ['pt', 'Português'], ['es', 'Español']];
+const trTarget = () => { const v = localStorage.getItem('cg_tr'); return v === null ? S.lang : v; };
+function openChat() {
+  S.seenMsgId = S.lastMsgId; renderBar();
+  openSheet(`<div class="top"><h2 style="margin:0">💬 ${t('chat')}</h2><button class="ghost sm" data-act="closeSheet">${t('close')}</button></div>
+    <div class="trbar" id="trBar"></div>
+    <div class="scroll" id="chatList"></div>
+    <div class="row"><input id="chatIn" maxlength="280" placeholder="${t('typeMsg')}"><button data-act="sendChat">${t('send')}</button></div>`);
+  renderTrBar(); renderChatList();
+  document.getElementById('chatIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendAct('sendChat'); });
+}
+function renderTrBar() {
+  const el = document.getElementById('trBar'); if (!el) return;
+  const cur = trTarget();
+  el.innerHTML = `<span class="muted" style="white-space:nowrap">${t('trLabel')}:</span>` + TR_CHOICES.map(([v, l]) => `<button class="${cur === v ? '' : 'alt'}" data-act="setTr" data-v="${v}">${v ? l : t(l)}</button>`).join('');
+}
+S.tr = {};
+async function fillTranslations() {
+  const to = trTarget(); if (!to || !S.view) return;
+  const need = [...new Set(S.msgs.filter((m) => m.userId !== S.view.me && !S.tr[to + '|' + m.text]).map((m) => m.text))].slice(0, 20);
+  if (!need.length || S.trBusy) return;
+  S.trBusy = true;
+  try {
+    const r = await api('POST', '/api/translate', { texts: need, to });
+    need.forEach((txt, i) => { S.tr[to + '|' + txt] = r.translations[i]; });
+    renderChatList(true);
+  } catch (e) { if (!S.trWarned) { S.trWarned = true; toast(t('trFail')); } need.forEach((txt) => { S.tr[to + '|' + txt] = { text: txt, from: to }; }); }
+  finally { S.trBusy = false; }
+}
+function renderChatList(noFetch) {
+  const el = document.getElementById('chatList'); if (!el) return;
+  const to = trTarget();
+  el.innerHTML = S.msgs.map((m) => { const mine = m.userId === S.view.me; const who = S.view.players.find((p) => p.id === m.userId);
+    const tr = !mine && to && S.tr[to + '|' + m.text];
+    const show = tr && tr.from !== to && tr.text && tr.text.trim().toLowerCase() !== m.text.trim().toLowerCase();
+    return `<div class="bubble ${mine ? 'me' : ''}"><small>${esc(who ? who.name : '')}</small>${show ? `${esc(tr.text)}<span class="orig">${t('original')}: ${esc(m.text)}</span>` : esc(m.text)}</div>`; }).join('');
+  el.scrollTop = el.scrollHeight;
+  if (!noFetch) fillTranslations();
+}
+function openHistory() {
+  const h = S.view.history;
+  openSheet(`<div class="top"><h2 style="margin:0">${t('lookBack')}</h2><button class="ghost sm" data-act="closeSheet">${t('close')}</button></div>
+    <div class="scroll">${h.length ? h.map((r) => `<div class="hist"><b>${esc(r.text)}</b>${r.rows.map((x) => `<div class="muted">${esc(x.name)}: ${esc(x.answer ?? '—')}${x.guess != null ? ` · ${t('guessAbout', { name: esc(x.about) })}: ${esc(x.guess)}${x.point ? ' ✅' : ''}` : ''}</div>`).join('')}</div>`).join('') : `<p class="muted">${t('noHistory')}</p>`}</div>`);
+}
+
+/* ---------- actions ---------- */
+async function roomAct(path, body) {
+  if (S.busy) return; S.busy = true;
+  try { await api('POST', `/api/rooms/${S.code}/${path}`, body || {}); await poll(); } catch (e) { toast(e.message); } finally { S.busy = false; }
+}
+async function sendAct(a, el) {
+  const v = S.view;
+  if (a === 'choose') { const c = v.card.choices[Number(el.dataset.idx)]; return roomAct('submit', 'i' in c ? { i: c.i } : 'u' in c ? { u: c.u } : { v: c.v }); }
+  if (a === 'sendWrite') { const text = document.getElementById('writeIn').value.trim(); if (!text) return; return roomAct('submit', { t: text }); }
+  if (a === 'sendChat') { const i = document.getElementById('chatIn'); const text = i.value.trim(); if (!text) return; i.value = ''; return roomAct('chat', { text }); }
+}
+const profileBody = () => ({ name: document.getElementById('pname').value, avatar: S.draft.avatar, color: S.draft.color, lang: document.getElementById('plang').value, photo: S.draft.photo || null, usePhoto: S.draft.usePhoto !== false });
+async function createRoom(friendId) { try { const r = await api('POST', '/api/rooms', friendId ? { friendId } : {}); location.hash = '#/room/' + r.code; } catch (e) { toast(e.message); } }
+
+const handlers = {
+  pickEmoji(el) { S.draft.avatar = el.dataset.v; S.draft.usePhoto = false; renderProfileKeepName(S.pmode); },
+  usePhoto(el) { S.draft.usePhoto = el.dataset.v === '1'; renderProfileKeepName(S.pmode); },
+  pickColor(el) { S.draft.color = el.dataset.v; renderProfileKeepName(S.pmode); },
+  pickPhoto() { document.getElementById('photoFile').click(); },
+  removePhoto() { S.draft.photo = null; S.draft.usePhoto = false; renderProfileKeepName(S.pmode); },
+  cropSave, cropCancel,
+  async signup() { try { const b = profileBody(); const r = await api('POST', '/api/signup', b);
+    S.token = r.token; localStorage.setItem('cg_token', r.token); localStorage.setItem('cg_lang', b.lang); S.me = r.user; S.lang = b.lang; S.draft = null; S.auth = null; route(); } catch (e) { toast(e.message); } },
+  async saveProfile() { try { const b = profileBody(); const r = await api('PATCH', '/api/me', b); S.me = r.user; S.lang = b.lang; localStorage.setItem('cg_lang', b.lang); localStorage.removeItem('cg_setup'); S.draft = null; location.hash = ''; route(); } catch (e) { toast(e.message); } },
+  editProfile() { S.draft = null; location.hash = '#/profile'; },
+  home() { S.draft = null; location.hash = ''; },
+  signOut() { if (S.me && !S.me.hasAccount) confirmSheet(t('guestOutTitle'), t('guestOutBody'), [{ act: 'upgradeFromSheet', label: t('createAccount'), cls: '' }, { act: 'signOutNow', label: t('signOutAnyway') }, { act: 'closeSheet', label: t('cancel'), cls: 'ghost' }]); else signOut(false); },
+  signOutNow() { closeSheet(); signOut(false); },
+  upgrade() { S.auth = { step: 'register', upgrade: true }; renderAuth(); },
+  upgradeFromSheet() { closeSheet(); S.auth = { step: 'register', upgrade: true }; renderAuth(); },
+  authGo(el) { const v = el.dataset.v; if (v === 'cancelUpgrade') { S.auth = null; S.draft = null; return route(); } S.auth = { ...(S.auth || {}), step: v, upgrade: v === 'register' ? (S.auth && S.auth.upgrade) : false }; renderAuth(); },
+  guestStart() { S.draft = null; S.auth = { step: 'guest' }; renderProfile('guest'); },
+  authBack() { S.draft = null; S.auth = { step: 'welcome' }; renderAuth(); },
+  setLang(el) { S.lang = el.dataset.v; localStorage.setItem('cg_lang', S.lang); renderAuth(); },
+  togglePw(el) { const i = document.getElementById(el.dataset.for); i.type = i.type === 'password' ? 'text' : 'password'; },
+  async doRegister() { const A = S.auth; A.email = val('aemail').trim(); A.username = val('auser').trim(); const password = val('apass');
+    try { const body = { email: A.email, username: A.username, password, lang: S.lang };
+      const r = await authCall(A.upgrade ? '/api/account' : '/api/register', body);
+      if (r.needsVerify) { A.step = 'verify'; A.fromRegister = !A.upgrade; return renderAuth(); }
+      if (A.upgrade) { S.me = r.user; S.auth = null; S.draft = null; return route(); }
+      rememberLogin(A.username, password); finishAuth(r, true); } catch (e) { if (!e.handled) authErr(e.message); } },
+  async doVerify() { const A = S.auth; try { const r = await authCall('/api/verify', { email: A.email, code: val('acode').trim() });
+      if (A.upgrade) { S.me = r.user; S.auth = null; S.draft = null; return route(); } finishAuth(r, !!A.fromRegister); } catch (e) { if (!e.handled) authErr(e.message); } },
+  async doResend() { try { await api('POST', '/api/resend', { email: S.auth.email }); toast(t('resent')); } catch (e) { toast(e.message); } },
+  async doLogin() { const A = S.auth; A.login = val('alogin').trim();
+    try { const pw = val('apass'); const r = await authCall('/api/login', { login: A.login, password: pw }); rememberLogin(A.login, pw); finishAuth(r, false); }
+    catch (e) { if (!e.handled) authErr(e.message); } },
+  async doForgot() { const A = S.auth; A.email = val('aemail').trim();
+    try { await authCall('/api/forgot', { email: A.email }); A.step = 'reset'; renderAuth(); } catch (e) { if (!e.handled) authErr(e.message); } },
+  async doReset() { const A = S.auth; try { const r = await authCall('/api/reset', { email: A.email, code: val('acode').trim(), password: val('apass') }); finishAuth(r, false); } catch (e) { if (!e.handled) authErr(e.message); } },
+  async addUser(el) { try { await api('POST', '/api/friends/request', { userId: el.dataset.id }); el.disabled = true; el.textContent = '✓'; loadHome(); } catch (e) { toast(e.message); } },
+  assign(el) { S.assign.map[el.dataset.k] = el.dataset.p; renderStage(true); },
+  skipHot() { roomAct('submit', { skip: true }); },
+  setTr(el) { localStorage.setItem('cg_tr', el.dataset.v); renderTrBar(); renderChatList(); },
+  saidAloud() { roomAct('submit', { t: t('saidAloudT') }); },
+  async confirmHeatMode() { closeSheet(); await roomAct('heat', { heat: 1 }); roomAct('mode', { mode: S.pendingMode }); },
+  ttlLie(el) { const vals = [0, 1, 2].map((n) => document.getElementById('ttl' + n).value); S.ttl.lie = +el.dataset.n; renderStage(true); vals.forEach((x, n) => { const e = document.getElementById('ttl' + n); if (e) e.value = x; }); },
+  ttlSend() { const s = [0, 1, 2].map((n) => document.getElementById('ttl' + n).value.trim()); if (s.some((x) => !x)) return toast(t('ttlHint')); if (!S.ttl || S.ttl.lie < 0) return toast(t('ttlHint')); roomAct('submit', { s, lie: S.ttl.lie }); },
+  ttlPick(el) { roomAct('submit', { i: +el.dataset.i }); },
+  submitWho() { roomAct('submit', { map: S.assign.map }); },
+  async previewInvite() { try { await api('POST', `/api/rooms/${S.code}/invite`, {}); await poll(); } catch (e) { toast(e.message); } },
+  askLeave() { if (S.view.phase === 'over') return roomAct('mode', { mode: null }); confirmSheet(t('switchTitle'), t('switchBody'), [{ act: 'closeSheet', label: t('cancel'), cls: 'ghost' }, { act: 'leaveGame', label: t('switchBtn'), cls: '' }]); },
+  leaveGame() { closeSheet(); roomAct('mode', { mode: null }); },
+  async addFriend() { try { const code = document.getElementById('fcode').value.trim(); const r = await api('POST', '/api/friends/request', { code }); document.getElementById('fcode').value = ''; toast(r.matched ? '🎉' : '✓'); loadHome(); } catch (e) { toast(e.message); } },
+  async accept(el) { try { await api('POST', '/api/friends/accept', { fromId: el.dataset.id }); loadHome(); } catch (e) { toast(e.message); } },
+  async decline(el) { try { await api('POST', '/api/friends/decline', { fromId: el.dataset.id }); loadHome(); } catch (e) { toast(e.message); } },
+  invite(el) { createRoom(el.dataset.id); },
+  newRoom() { createRoom(null); },
+  async joinRoom() { try { const r = await api('POST', '/api/rooms/join', { code: document.getElementById('joinCode').value.trim().toUpperCase() }); location.hash = '#/room/' + r.code; } catch (e) { toast(e.message); } },
+  openRoom(el) { location.hash = '#/room/' + el.dataset.code; },
+  async copyCode() { try { await navigator.clipboard.writeText(S.code); toast(t('copied')); } catch (e) { toast(S.code); } },
+  audience(el) { roomAct('audience', { audience: el.dataset.v }); },
+  heat(el) { roomAct('heat', { heat: Number(el.dataset.v) }); },
+  sips() { roomAct('sips', { sips: !S.view.sips }); },
+  async flag(el) { try { await api('POST', '/api/flag', { cardId: el.dataset.id }); el.disabled = true; el.textContent = t('flagged'); } catch (e) { toast(e.message); } },
+  ageYes() { localStorage.setItem('cg_18', '1'); route(); },
+  ageNo() { app.innerHTML = `<div class="card center"><div style="font-size:44px">🔒</div><h2>${t('ageSorry')}</h2></div>`; },
+  mode(el) { const g = S.meta.games.find((x) => x.id === el.dataset.v); if (g && g.minHeat && S.view && S.view.heat < g.minHeat) { S.pendingMode = el.dataset.v; return confirmSheet(t('spicyLock'), t('spicyNeeded'), [{ act: 'closeSheet', label: t('cancel'), cls: 'ghost' }, { act: 'confirmHeatMode', label: t('switchHeat'), cls: '' }]); }
+    const b = { mode: el.dataset.v }; if (el.dataset.sips) b.sips = true; if (el.dataset.heat !== undefined) b.heat = Number(el.dataset.heat); roomAct('mode', b); },
+  next() { roomAct('next'); },
+  setWorld(el) { localStorage.setItem('cg_world', el.dataset.v); renderHome(); },
+  async newParty() { try { const r = await api('POST', '/api/rooms', { audience: 'friends' }); location.hash = '#/room/' + r.code; } catch (e) { toast(e.message); } },
+  pickPartner(el) { localStorage.setItem('cg_partner', el.dataset.id); S.couple = null; const b = document.getElementById('coupleBox'); if (b) b.dataset.h = ''; loadHome(); },
+  async sendDaily() { const i = document.getElementById('dailyIn'); const text = i && i.value.trim(); if (!text) return; i.blur(); if (await coupleAct('daily', { text })) { const b = document.getElementById('coupleBox'); if (b) { b.dataset.h = coupleHtml(); b.innerHTML = b.dataset.h; } } },
+  async keepDaily() { const c = S.couple, p = partner(); if (await coupleAct('keep', { q: c.daily.q, lines: [{ name: S.me.name, text: c.daily.mine }, { name: p.name, text: c.daily.theirs }] })) { toast(t('kept')); loadHome(); } },
+  goPlace() { location.hash = '#/place'; },
+  goKeeps() { location.hash = '#/keeps'; },
+  pickSlot(el) { slotSheet(el.dataset.slot); },
+  async placeItem(el) { if (await coupleAct('place', { slot: el.dataset.slot, item: el.dataset.id || null })) { closeSheet(); renderPlace(); } },
+  async setTheme(el) { if (await coupleAct('theme', { item: el.dataset.id })) renderPlace(); },
+  async setFrame(el) { if (await coupleAct('frame', { item: el.dataset.id })) renderPlace(); },
+  async unkeep(el) { if (await coupleAct('unkeep', { id: el.dataset.id })) renderKeeps(); },
+  meldPick(el) { roomAct('submit', { n: Number(el.dataset.n) }); },
+  funnyVote(el) { roomAct('submit', { k: Number(el.dataset.k) }); },
+  async keepRound() {
+    const v = S.view, R = v.reveal, c = v.card, other = v.players.find((p) => p.id !== v.me); if (!R || !other) return;
+    const q = c.choices && c.type === 'pick' ? `${c.text} ${c.choices.map((x) => x.label).join(' / ')}` : c.text;
+    try { await api('POST', '/api/couple/keep', { with: other.id, q, lines: R.rows.map((r) => ({ name: r.name, text: r.answer || '' })) }); toast(t('kept')); } catch (e) { toast(e.message); }
+  },
+  async previewNextDay() { await api('POST', '/api/preview/nextday', {}); const b = document.getElementById('coupleBox'); if (b) b.dataset.h = ''; loadHome(); },
+  choose(el) { sendAct('choose', el); },
+  sendWrite() { sendAct('sendWrite'); },
+  sendChat() { sendAct('sendChat'); },
+  openChat, openHistory, closeSheet,
+  sheetBg(el, e) { if (e.target === el) closeSheet(); },
+};
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]');
+  if (el && handlers[el.dataset.act]) handlers[el.dataset.act](el, e);
+});
+document.addEventListener('submit', (e) => { if (e.target.id === 'authForm') { e.preventDefault(); const h = handlers[e.target.dataset.form]; if (h) h(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'writeIn') sendAct('sendWrite'); if (e.key === 'Enter' && e.target.id === 'dailyIn') handlers.sendDaily(); });
+
+/* ---------- routing ---------- */
+function renderAge() {
+  app.innerHTML = `<div class="brand"><div class="logo">💞</div><div><h1>Between Us</h1></div></div>
+    <div class="card center"><div style="font-size:44px">🔞</div><h2>${t('ageTitle')}</h2><p class="muted">${t('ageBody')}</p>
+    <div class="row" style="margin-top:14px"><button class="grow" data-act="ageYes">${t('ageYes')}</button><button class="alt grow" data-act="ageNo">${t('ageNo')}</button></div></div>`;
+}
+function route() {
+  stopPolling(); closeSheet();
+  if (!S.meta) return;
+  if (!localStorage.getItem('cg_18')) return renderAge();
+  if (!S.token || !S.me) return S.auth && S.auth.step === 'guest' ? renderProfile('guest') : renderAuth();
+  if (S.auth && S.auth.upgrade) return renderAuth();
+  if (localStorage.getItem('cg_setup') && location.hash !== '#/profile') return renderProfile('setup');
+  const room = location.hash.match(/^#\/room\/([A-Za-z0-9]{6})$/);
+  if (room) return renderRoom(room[1].toUpperCase());
+  if (location.hash === '#/profile') return renderProfile('edit');
+  if (location.hash === '#/place') return renderPlace();
+  if (location.hash === '#/keeps') return renderKeeps();
+  renderHome();
+}
+window.addEventListener('hashchange', route);
+(async function boot() {
+  try {
+    S.meta = await api('GET', '/api/meta');
+    if (S.token) { try { S.me = (await api('GET', '/api/me')).user; S.lang = S.me.lang; localStorage.setItem('cg_lang', S.lang); } catch (e) { S.token = null; } }
+    route();
+  } catch (e) { app.innerHTML = `<div class="card muted">Could not reach the server. Check that it is running.</div>`; }
+})();
+</script>
+</body>
+</html>
