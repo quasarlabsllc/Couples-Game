@@ -369,7 +369,8 @@ function submit(state, room, uid, body) {
   const card = CARD_INDEX[state.card.id];
   bucket[uid] = parseSubmission(card, body, uid, ids, state, room);
   if (!need.every((id) => bucket[id])) return;
-  if (state.phase === 'answer' && isGuessType(card.type)) {
+  // Spill or Sip: no betting. The hot seat answers or skips and the round ends.
+  if (state.phase === 'answer' && isGuessType(card.type) && card.type !== 'hotseat') {
     state.phase = 'guess';
     return;
   }
@@ -629,7 +630,7 @@ function renderRound(r, lang, players, sips) {
       const minority = tally[0].count < tally[1].count ? 0 : 1;
       rows.forEach((x, i) => { const a = r.answers[players[i].id]; x.drink = !!a && a.i === minority; });
     } else if (card.type === 'spotlight') rows.forEach((x) => { x.drink = x.role === 'guesser' && !x.point; });
-    else if (card.type === 'hotseat') rows.forEach((x) => { x.drink = x.role === 'spot' ? x.skipped : !x.point; });
+    else if (card.type === 'hotseat') rows.forEach((x) => { x.drink = x.role === 'spot' ? x.skipped : false; });
     else if (card.type === 'ttl') rows.forEach((x) => { x.drink = !x.point; });
     else if (card.type === 'meld') { const all0 = rows.every((x) => x.role === 'spot' || !x.point); rows.forEach((x) => { x.drink = x.role === 'spot' ? all0 : !x.point; }); }
     else if (card.type === 'funny') rows.forEach((x) => { x.drink = !x.votes; });

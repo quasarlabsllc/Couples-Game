@@ -241,7 +241,7 @@ const UI = {
     cropTitle: 'Position your photo', cropHint: 'Drag to move. Use the slider to zoom.', games: 'Games', switchTitle: 'Switch game?', switchBody: 'Scores for this game will reset.', switchBtn: 'Switch game',
     findFriends: 'Find friends', searchUser: 'Search by username', orCode: 'Or add by friend code', noResults: 'No players found.',
     boxCouples: '💞 Couples', boxCouplesSub: '2 players', boxGroup: '🎉 Group', boxGroupSub: '2 to 8 players', boxDrinking: '🍺 Drinking', boxDrinkingSub: 'sips turn on', boxNaughty: '🔥 Naughty', boxNaughtySub: 'heat goes to max',
-    hotYour: "🔥 You're in the hot seat! Answer honestly, or skip and sip.", hotGuess: 'Will {name} answer or sip? Place your bet.', hotWait: 'Waiting for the others to place their bets…', skipBtn: '🍺 Skip and sip', answerBtn: 'Answer', hotSeat: '🔥 Hot seat', bet: 'Bet', ruleSpill: '🍺 Skip = sip. Wrong bet = sip.', ruleTtl: '🍺 Fooled = sip. Nobody fooled = the writer sips.',
+    hotYour: "🔥 You're in the hot seat! Answer honestly, or skip and sip.", hotGuess: 'Will {name} answer or sip? Place your bet.', hotWait: 'Waiting for the others to place their bets…', skipBtn: '🍺 Skip and sip', answerBtn: 'Answer', hotSeat: '🔥 Hot seat', bet: 'Bet', ruleSpill: '🍺 Skip = sip. Answer = no sip.', ruleTtl: '🍺 Fooled = sip. Nobody fooled = the writer sips.',
     ttlYour: '✍️ Your turn! Write two truths and one lie. Tap the lie.', ttlHint: 'Tap 🤥 next to the lie.', ttlSubmit: 'Lock it in', ttlPh: 'Statement {n}', ttlPick: 'Which one is the lie? Tap it.', ttlWait: 'Waiting for the others to guess…', ttlLie: 'The lie', ttlTruth: 'Truth', ttlFooled: 'Fooled {n}',
     previewInvite: 'Invite {name} (preview)',
     whoHint: 'Who wrote what? Match each answer to a player.', whoSubmit: 'Lock in my guesses', whoRight: '{n} right', whoWrote: 'Written by', level: 'Level {n}', lvl1: 'Warm up', lvl2: 'Connect', lvl3: 'Go deep', whoAnon: 'Answer {n}',
@@ -299,7 +299,7 @@ const UI = {
     cropTitle: 'Posicione sua foto', cropHint: 'Arraste para mover. Use o controle para dar zoom.', games: 'Jogos', switchTitle: 'Trocar de jogo?', switchBody: 'A pontuação deste jogo será zerada.', switchBtn: 'Trocar de jogo',
     findFriends: 'Encontrar amigos', searchUser: 'Buscar por usuário', orCode: 'Ou adicione pelo código de amizade', noResults: 'Nenhum jogador encontrado.',
     boxCouples: '💞 Casal', boxCouplesSub: '2 jogadores', boxGroup: '🎉 Grupo', boxGroupSub: '2 a 8 jogadores', boxDrinking: '🍺 Bebida', boxDrinkingSub: 'liga os goles', boxNaughty: '🔥 Safado', boxNaughtySub: 'calor no máximo',
-    hotYour: '🔥 Você está na berlinda! Responda com sinceridade ou pule e beba.', hotGuess: '{name} vai responder ou beber? Faça sua aposta.', hotWait: 'Esperando os outros apostarem…', skipBtn: '🍺 Pular e beber', answerBtn: 'Responder', hotSeat: '🔥 Na berlinda', bet: 'Aposta', ruleSpill: '🍺 Pulou = bebe. Aposta errada = bebe.', ruleTtl: '🍺 Enganado = bebe. Ninguém enganado = quem escreveu bebe.',
+    hotYour: '🔥 Você está na berlinda! Responda com sinceridade ou pule e beba.', hotGuess: '{name} vai responder ou beber? Faça sua aposta.', hotWait: 'Esperando os outros apostarem…', skipBtn: '🍺 Pular e beber', answerBtn: 'Responder', hotSeat: '🔥 Na berlinda', bet: 'Aposta', ruleSpill: '🍺 Pulou = bebe. Respondeu = não bebe.', ruleTtl: '🍺 Enganado = bebe. Ninguém enganado = quem escreveu bebe.',
     ttlYour: '✍️ Sua vez! Escreva duas verdades e uma mentira. Toque na mentira.', ttlHint: 'Toque em 🤥 ao lado da mentira.', ttlSubmit: 'Confirmar', ttlPh: 'Frase {n}', ttlPick: 'Qual é a mentira? Toque nela.', ttlWait: 'Esperando os outros adivinharem…', ttlLie: 'A mentira', ttlTruth: 'Verdade', ttlFooled: 'Enganou {n}',
     previewInvite: 'Convidar {name} (prévia)',
     whoHint: 'Quem escreveu o quê? Ligue cada resposta a um jogador.', whoSubmit: 'Confirmar palpites', whoRight: '{n} certos', whoWrote: 'Escrito por', level: 'Nível {n}', lvl1: 'Aquecimento', lvl2: 'Conexão', lvl3: 'Mais fundo', whoAnon: 'Resposta {n}',
@@ -888,13 +888,13 @@ function gameHtml(v) {
       const fooled = rows.filter((r) => r.role === 'guesser' && !r.point).length;
       extra += `<div class="tally">${R.ttl.statements.map((x, i) => `<div class="row" style="margin:4px 0"><span class="grow">${esc(x)}</span><b>${i === R.ttl.lie ? '🤥 ' + t('ttlLie') : '✅ ' + t('ttlTruth')}</b></div>`).join('')}</div><div class="match">${t('ttlFooled', { n: fooled })}</div>`;
     }
-    if (c.type === 'meld' && R.meld) extra += scale([...rows.filter((r) => r.role === 'guesser' && r.n).map((r) => ({ n: r.n, label: esc(r.name.slice(0, 1)) })), { n: R.meld.target, t: 1, label: R.meld.target }]) + `<div class="match">${t('meldTarget', { n: R.meld.target })} · 💬 ${esc(R.meld.clue)}</div>`;
+    if (c.type === 'meld' && R.meld) extra += scale([...rows.filter((r) => r.role === 'guesser' && r.n).map((r) => ({ n: r.n, label: esc(r.name.slice(0, 1)) })), { n: R.meld.target, t: 1, label: R.meld.target }]) + `<div class="match">${t('meldTarget', { n: R.meld.target })} · 💬 ${typedHtml(R.meld.clue, (rows.find((x) => x.role === 'spot') || {}).id)}</div>`;
     if (c.type === 'funny' && R.top && R.top.length) extra += `<div class="match">${t('funnyWin', { names: nameList(R.top) })}</div>`;
     const nh = c.type === 'nhie';
     body = `<div id="rows">` + rows.map((r) => { const p = v.players.find((x) => x.id === r.id);
       const mark = v.sips && r.drink ? ` · ${t('drink')}` : '';
-      const label = c.type === 'funny' ? t('votes', { n: r.votes }) : c.type === 'meld' ? (r.role === 'spot' ? '🧠' : '🎯') : c.type === 'ttl' ? (r.role === 'spot' ? '✍️' : t('bet')) : c.type === 'spotlight' ? (r.role === 'spot' ? `🎯 ${t('spotPicked')}` : `${t('guessAbout', { name: esc(r.about) })}`) : c.type === 'hotseat' ? (r.role === 'spot' ? t('hotSeat') : t('bet')) : '';
-      return `<div class="ans">${avatar(p, 'sm')}<div class="grow"><b>${esc(r.name)}${nh && r.fingers != null ? ` · ✋ ${r.fingers}` : ''}${label ? ` · ${label}` : ''}</b><div class="t">${esc(r.answer ?? '—')}${(c.type === 'spotlight' || c.type === 'hotseat' || c.type === 'ttl' || c.type === 'meld') && r.role === 'guesser' ? (r.point ? ' ✅ ' + (r.point > 1 ? t('ptsN', { n: r.point }) : t('youGot')) : ' · ' + t('missed')) : ''}${mark}</div>
+      const label = c.type === 'funny' ? t('votes', { n: r.votes }) : c.type === 'meld' ? (r.role === 'spot' ? '🧠' : '🎯') : c.type === 'ttl' ? (r.role === 'spot' ? '✍️' : t('bet')) : c.type === 'spotlight' ? (r.role === 'spot' ? `🎯 ${t('spotPicked')}` : `${t('guessAbout', { name: esc(r.about) })}`) : c.type === 'hotseat' ? (r.role === 'spot' ? t('hotSeat') : '') : '';
+      return `<div class="ans">${avatar(p, 'sm')}<div class="grow"><b>${esc(r.name)}${nh && r.fingers != null ? ` · ✋ ${r.fingers}` : ''}${label ? ` · ${label}` : ''}</b><div class="t">${['hotseat', 'meld', 'write', 'write_guess', 'pick_write'].includes(c.type) ? typedHtml(r.answer, r.id) : esc(r.answer ?? '—')}${(c.type === 'spotlight' || c.type === 'hotseat' || c.type === 'ttl' || c.type === 'meld') && r.role === 'guesser' ? (r.point ? ' ✅ ' + (r.point > 1 ? t('ptsN', { n: r.point }) : t('youGot')) : ' · ' + t('missed')) : ''}${mark}</div>
       ${c.type === 'whosaid' ? `<div class="hint">✅ ${t('whoRight', { n: r.right })}</div>` : ''}
       ${!['spotlight', 'hotseat', 'ttl', 'meld', 'funny'].includes(c.type) && r.guess != null ? `<div class="hint">${t('guessAbout', { name: esc(r.about) })}: ${esc(r.guess)} ${r.point ? '✅ ' + t('youGot') : ''}</div>` : ''}</div></div>`; }).join('') + `</div>` + extra;
     if (v.phase === 'over') {
@@ -949,6 +949,26 @@ async function fillTranslations() {
     renderChatList(true);
   } catch (e) { if (!S.trWarned) { S.trWarned = true; toast(t('trFail')); } need.forEach((txt) => { S.tr[to + '|' + txt] = { text: txt, from: to }; }); }
   finally { S.trBusy = false; }
+}
+const gameTrPending = new Set();
+function fillGameTr(texts) {
+  const to = trTarget(); if (!to) return;
+  const need = [...new Set(texts)].filter((x) => x && !S.tr[to + '|' + x] && !gameTrPending.has(to + '|' + x)).slice(0, 20);
+  if (!need.length) return;
+  need.forEach((x) => gameTrPending.add(to + '|' + x));
+  api('POST', '/api/translate', { texts: need, to }).then((r) => {
+    need.forEach((txt, i) => { S.tr[to + '|' + txt] = r.translations[i]; gameTrPending.delete(to + '|' + txt); });
+    renderStage(true);
+  }).catch(() => { need.forEach((txt) => { S.tr[to + '|' + txt] = { text: txt, from: to }; gameTrPending.delete(to + '|' + txt); }); });
+}
+// Typed answer from another player, shown in the viewer's language with the original underneath.
+function typedHtml(txt, ownerId) {
+  if (!txt || txt === '—' || ownerId === S.view.me) return esc(txt ?? '—');
+  const to = trTarget(); if (!to) return esc(txt);
+  fillGameTr([txt]);
+  const tr = S.tr[to + '|' + txt];
+  if (tr && tr.from !== to && tr.text && tr.text.trim().toLowerCase() !== txt.trim().toLowerCase()) return `${esc(tr.text)}<span class="orig">${t('original')}: ${esc(txt)}</span>`;
+  return esc(txt);
 }
 function renderChatList(noFetch) {
   const el = document.getElementById('chatList'); if (!el) return;
