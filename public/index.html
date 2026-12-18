@@ -236,6 +236,7 @@ const UI = {
     saveProfileBody: 'You are playing as a guest. Create an account to keep your profile, friends and rooms on any phone.',
     guestOutTitle: 'Sign out of a guest profile?', guestOutBody: 'A guest profile is only saved on this device. If you sign out, you lose it and your rooms.',
     signOutAnyway: 'Sign out anyway', cancel: 'Cancel', photoBtn: 'Photo', emojiBtn: 'Emoji', changePhoto: 'Change photo',
+    leaveTitle: 'Leave this room?', leaveBody: 'You will leave the game. You can join again with the code.', leaveYes: 'Leave',
     lobbyBtn: 'Lobby', lobbyTitle: 'Back to the lobby?', lobbyBody: 'The game ends for both of you. You can pick another one in the lobby.', lobbyYes: 'Back to lobby', waitingYou: 'Waiting for you',
     cropTitle: 'Position your photo', cropHint: 'Drag to move. Use the slider to zoom.', games: 'Games', switchTitle: 'Switch game?', switchBody: 'Scores for this game will reset.', switchBtn: 'Switch game',
     findFriends: 'Find friends', searchUser: 'Search by username', orCode: 'Or add by friend code', noResults: 'No players found.',
@@ -293,6 +294,7 @@ const UI = {
     saveProfileBody: 'Você está jogando como convidado. Crie uma conta para manter perfil, amigos e salas em qualquer celular.',
     guestOutTitle: 'Sair do perfil de convidado?', guestOutBody: 'Um perfil de convidado fica salvo só neste aparelho. Se sair, você perde ele e suas salas.',
     signOutAnyway: 'Sair mesmo assim', cancel: 'Cancelar', photoBtn: 'Foto', emojiBtn: 'Emoji', changePhoto: 'Trocar foto',
+    leaveTitle: 'Sair desta sala?', leaveBody: 'Você vai sair do jogo. Pode voltar com o código.', leaveYes: 'Sair',
     lobbyBtn: 'Lobby', lobbyTitle: 'Voltar ao lobby?', lobbyBody: 'O jogo termina para os dois. Vocês podem escolher outro no lobby.', lobbyYes: 'Voltar ao lobby', waitingYou: 'Esperando você',
     cropTitle: 'Posicione sua foto', cropHint: 'Arraste para mover. Use o controle para dar zoom.', games: 'Jogos', switchTitle: 'Trocar de jogo?', switchBody: 'A pontuação deste jogo será zerada.', switchBtn: 'Trocar de jogo',
     findFriends: 'Encontrar amigos', searchUser: 'Buscar por usuário', orCode: 'Ou adicione pelo código de amizade', noResults: 'Nenhum jogador encontrado.',
@@ -1027,6 +1029,7 @@ const handlers = {
   async previewInvite() { try { await api('POST', `/api/rooms/${S.code}/invite`, {}); await poll(); } catch (e) { toast(e.message); } },
   askLobby() { if (S.view.phase === 'over') return roomAct('lobby'); confirmSheet(t('lobbyTitle'), t('lobbyBody'), [{ act: 'closeSheet', label: t('cancel'), cls: 'ghost' }, { act: 'leaveGame', label: t('lobbyYes'), cls: '' }]); },
   leaveGame() { closeSheet(); roomAct('lobby'); },
+  confirmLeave() { closeSheet(); S.allowLeave = true; location.hash = ''; },
   async addFriend() { try { const code = document.getElementById('fcode').value.trim(); const r = await api('POST', '/api/friends/request', { code }); document.getElementById('fcode').value = ''; toast(r.matched ? '🎉' : '✓'); loadHome(); } catch (e) { toast(e.message); } },
   async accept(el) { try { await api('POST', '/api/friends/accept', { fromId: el.dataset.id }); loadHome(); } catch (e) { toast(e.message); } },
   async decline(el) { try { await api('POST', '/api/friends/decline', { fromId: el.dataset.id }); loadHome(); } catch (e) { toast(e.message); } },
@@ -1108,7 +1111,18 @@ function route() {
   if (location.hash === '#/keeps') return renderKeeps();
   renderHome();
 }
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', (e) => {
+  // Back button or swipe while in a room: keep the player in the room and ask first.
+  const from = new URL(e.oldURL).hash.match(/^#\/room\/([A-Za-z0-9]{6})$/);
+  const to = location.hash.match(/^#\/room\/([A-Za-z0-9]{6})$/);
+  if (from && !to && !S.allowLeave) {
+    history.pushState(null, '', '#/room/' + from[1].toUpperCase());
+    confirmSheet(t('leaveTitle'), t('leaveBody'), [{ act: 'closeSheet', label: t('cancel'), cls: 'ghost' }, { act: 'confirmLeave', label: t('leaveYes'), cls: '' }]);
+    return;
+  }
+  S.allowLeave = false;
+  route();
+});
 (async function boot() {
   try {
     S.meta = await api('GET', '/api/meta');
