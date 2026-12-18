@@ -71,7 +71,7 @@ const mockFetch=async(url,opts={})=>{
   const err=(s,e)=>new Response(JSON.stringify({error:e}),{status:s});
   try{
   if(path==='/api/meta')return ok({avatars:AVATARS,colors:COLORS,shelves:SHELVES,games:MODE_IDS.map(id=>({id,icon:GAMES[id].icon,color:GAMES[id].color,players:GAMES[id].players||[2,8],name:GAMES[id].name,desc:GAMES[id].desc,count:DECKS[id].length,spicy:DECKS[id].filter(c=>c.heat===2).length,sips:SIPS_GAMES.includes(id),minHeat:GAMES[id].minHeat||0}))});
-  const mk=(o)=>{ME=Object.assign({id:'me',name:'You',avatar:'🦊',color:'#ff6fa8',lang:'en',friendCode:'YOU123',photo:null,savedPhoto:null,usePhoto:true,username:null,email:null,hasAccount:false},o);return ME;};
+  const mk=(o)=>{ME=Object.assign({id:'me',name:'You',avatar:'🦊',color:'#ff6fa8',lang:'en',friendCode:'YOU123',photo:null,savedPhoto:null,usePhoto:true,username:null,email:null,hasAccount:false,admin:true},o);return ME;};
   const sync=()=>{ME.photo=ME.savedPhoto&&ME.usePhoto?ME.savedPhoto:null;return ME;};
   if(path==='/api/signup'){mk({name:String(body.name||'').trim()||'You',avatar:body.avatar,color:body.color,lang:body.lang,savedPhoto:body.photo||null,usePhoto:body.usePhoto!==false});return ok({token:'a'.repeat(64),user:sync()},201);}
   if(path==='/api/register'){if(String(body.password||'').length<8)return err(400,'Password must be at least 8 characters');window.__pend=body;return ok({needsVerify:true,email:body.email},201);}
@@ -97,6 +97,9 @@ const mockFetch=async(url,opts={})=>{
       else if(act==='frame')C.setFrame(s,'me',body.item);else if(act==='keep')C.keep(s,'me',body.q,body.lines);else if(act==='unkeep')C.unkeep(s,body.id);}
     return ok(coupleResp(o));}
   if(path==='/api/flag')return ok({ok:true});
+  if(path==='/api/report'&&m==='POST'){if(!body.text||body.text.trim().length<3)return err(400,'Please write a few words about it.');(window.PVREP=window.PVREP||[]).unshift({id:String(Date.now()),kind:body.kind,text:body.text,context:body.context,status:'new',at:new Date().toISOString(),name:ME?ME.name:'You'});return ok({ok:true});}
+  if(path==='/api/reports'&&m==='GET')return ok({reports:window.PVREP||[]});
+  if(/^\/api\/reports\/[^/]+\/done$/.test(path)){const r=(window.PVREP||[]).find(x=>path.includes('/'+x.id+'/'));if(r)r.status=r.status==='done'?'new':'done';return ok({ok:true});}
   if(path==='/api/friends/request')return ok({ok:true});
   if(path==='/api/rooms'&&m==='GET')return ok({rooms:ROOM?[{code:'DEMO01',phase:ROOM.state.phase,partner:ROOM.state.players.includes('bot')?BOT:(ROOM.state.players.includes('bot2')?BOT2:null),count:ROOM.state.players.length,others:[]}]:[]});
   if((path==='/api/rooms'&&m==='POST')||path==='/api/rooms/join'){

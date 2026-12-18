@@ -75,3 +75,14 @@ CREATE TABLE IF NOT EXISTS couples (
 );
 
 ALTER TABLE flags ADD COLUMN IF NOT EXISTS vote smallint NOT NULL DEFAULT -1;
+
+CREATE TABLE IF NOT EXISTS reports (
+  id bigserial PRIMARY KEY,
+  user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  kind text NOT NULL DEFAULT 'bug',
+  text text NOT NULL,
+  context jsonb NOT NULL DEFAULT '{}'::jsonb,
+  status text NOT NULL DEFAULT 'new',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS reports_created_idx ON reports (created_at DESC);

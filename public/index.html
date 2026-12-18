@@ -37,6 +37,10 @@ button:disabled{opacity:.45}
 .av.lg{width:92px;height:92px;flex-basis:92px;font-size:44px}
 .av.sm{width:34px;height:34px;flex-basis:34px;font-size:17px}
 .code{letter-spacing:3px;font-weight:800}
+textarea{width:100%;padding:13px 14px;border-radius:14px;border:1px solid var(--line);background:#121216;color:var(--ink);font-size:16px;font-family:inherit;outline:none;resize:vertical;min-height:110px}
+textarea:focus{border-color:var(--accent2)}
+.bugbtn{min-width:40px}
+.chip.btn.on{outline:2px solid var(--accent2);outline-offset:-2px}
 .chip{display:inline-flex;align-items:center;gap:6px;background:var(--card2);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:700}
 .top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 6px}
 .players{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -209,6 +213,8 @@ const UI = {
     sips: '🍺 Sips mode', sipsHint: 'Never Have I Ever: take a sip when you own up. Off by default. Drink responsibly.',
     tagSweet: '💗 Partner', tagFriends: '🎉 Friends', tagSpicy: '🌶 Spicy',
     howPlay: 'How are you playing?', online: 'Online', passPlay: 'Pass & Play', soon: 'soon',
+    bugTip: 'Report a bug or idea', bugTitle: 'Tell us what happened', bugHint: 'Bug, something to fix, or an idea. We see which screen you are on.', kBug: '🐞 Bug', kFix: '🔧 Fix', kIdea: '💡 Idea', kOther: '💬 Other',
+    bugPlace: 'What happened? What did you expect?', bugSend: 'Send', bugSent: 'Thanks! We got it. 🐞', bugShort: 'Please write a few words.', inbox: 'Inbox', inboxEmpty: 'No reports yet.', markDone: 'Done', reopen: 'Reopen', copyAll: 'Copy all', copied: 'Copied!', newN: '{n} new',
     roomLabel: 'Room', playersN: '{n} of {max} players', inviteMore: 'Share the code to let more people join.', privateRoom: 'Just the two of you. Nobody else can join.',
     invitedYou: '{name} invited you to play', joinBtn: 'Join', invSent: 'Invite sent to {name}', invWait: 'Waiting for {name} to join…', invResend: 'Send again', invPending: 'Invite sent · waiting',
     hostPicks: '{name} picks the game. Tap the ones you want and {name} will see them.', youPick: 'You pick the game. {name}\'s picks show their icon.', hostOnlyHeat: '{name} sets the heat',
@@ -263,6 +269,8 @@ const UI = {
     sips: '🍺 Modo gole', sipsHint: 'Eu Nunca: tome um gole quando confessar. Desligado por padrão. Beba com responsabilidade.',
     tagSweet: '💗 Casal', tagFriends: '🎉 Amigos', tagSpicy: '🌶 Ousado',
     howPlay: 'Como vocês vão jogar?', online: 'Online', passPlay: 'Passa o celular', soon: 'em breve',
+    bugTip: 'Avisar um erro ou ideia', bugTitle: 'Conte o que aconteceu', bugHint: 'Erro, algo para corrigir ou uma ideia. Vemos em qual tela você está.', kBug: '🐞 Erro', kFix: '🔧 Corrigir', kIdea: '💡 Ideia', kOther: '💬 Outro',
+    bugPlace: 'O que aconteceu? O que você esperava?', bugSend: 'Enviar', bugSent: 'Valeu! Recebemos. 🐞', bugShort: 'Escreva algumas palavras.', inbox: 'Caixa de entrada', inboxEmpty: 'Nenhum relato ainda.', markDone: 'Feito', reopen: 'Reabrir', copyAll: 'Copiar tudo', copied: 'Copiado!', newN: '{n} novos',
     roomLabel: 'Sala', playersN: '{n} de {max} jogadores', inviteMore: 'Compartilhe o código para entrar mais gente.', privateRoom: 'Só vocês dois. Ninguém mais pode entrar.',
     invitedYou: '{name} te convidou para jogar', joinBtn: 'Entrar', invSent: 'Convite enviado para {name}', invWait: 'Esperando {name} entrar…', invResend: 'Enviar de novo', invPending: 'Convite enviado · esperando',
     hostPicks: '{name} escolhe o jogo. Toque nos que você quer e {name} vai ver.', youPick: 'Você escolhe o jogo. As escolhas de {name} mostram o ícone.', hostOnlyHeat: '{name} escolhe o nível',
@@ -512,13 +520,54 @@ function finishAuth(r, isNew) {
 
 /* ---------- home ---------- */
 const world = () => localStorage.getItem('cg_world') || 'couple';
+const bugBtn = () => `<button class="alt sm bugbtn" data-act="openReport" title="${t('bugTip')}" aria-label="${t('bugTip')}">🐞</button>`;
+
+function reportContext() {
+  const v = S.view || {};
+  return { screen: location.hash || '#/home', room: S.code || '', game: v.mode || '', phase: v.phase || '', heat: v.heat === undefined ? '' : v.heat,
+    cardId: (v.card && v.card.id) || (v.reveal && v.reveal.cardId) || '', lang: S.lang, viewport: innerWidth + 'x' + innerHeight, agent: (navigator.userAgent || '').slice(0, 160), app: 'web' };
+}
+function openReport() {
+  S.repKind = S.repKind || 'bug';
+  const kinds = [['bug', 'kBug'], ['fix', 'kFix'], ['idea', 'kIdea'], ['other', 'kOther']];
+  openSheet(`<div class="top"><h2 style="margin:0">🐞 ${t('bugTitle')}</h2><button class="ghost sm" data-act="closeSheet">${t('close')}</button></div>
+    <p class="muted" style="margin:0 0 10px">${t('bugHint')}</p>
+    <div class="row wrap" id="repKinds" style="margin-bottom:10px">${kinds.map(([k, l]) => `<button class="chip btn ${S.repKind === k ? 'on' : ''}" data-act="repKind" data-v="${k}">${t(l)}</button>`).join('')}</div>
+    <textarea id="repText" maxlength="2000" rows="5" placeholder="${t('bugPlace')}"></textarea>
+    <div class="row" style="margin-top:12px"><button class="grow" data-act="sendReport">${t('bugSend')}</button></div>
+    ${S.me && S.me.admin ? `<button class="ghost sm" style="margin-top:10px" data-act="openInbox">📥 ${t('inbox')}</button>` : ''}`);
+}
+async function sendReport() {
+  const box = document.getElementById('repText'); const text = box ? box.value.trim() : '';
+  if (text.length < 3) { toast(t('bugShort')); return; }
+  try { await api('POST', '/api/report', { kind: S.repKind || 'bug', text, context: reportContext() }); closeSheet(); toast(t('bugSent')); } catch (e) { toast(e.message); }
+}
+async function openInbox() {
+  openSheet(`<div class="top"><h2 style="margin:0">📥 ${t('inbox')}</h2><button class="ghost sm" data-act="closeSheet">${t('close')}</button></div><div class="scroll" id="inboxList"><p class="muted">…</p></div>`);
+  try { const r = await api('GET', '/api/reports'); S.reports = r.reports; renderInbox(); } catch (e) { toast(e.message); }
+}
+function renderInbox() {
+  const el = document.getElementById('inboxList'); if (!el) return;
+  const em = { bug: '🐞', fix: '🔧', idea: '💡', other: '💬' };
+  const open = S.reports.filter((r) => r.status === 'new').length;
+  el.innerHTML = S.reports.length
+    ? `<div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="chip">${t('newN', { n: open })}</span><button class="alt sm" data-act="copyReports">${t('copyAll')}</button></div>` + S.reports.map((r) => {
+      const c = r.context || {};
+      return `<div class="card" style="${r.status === 'done' ? 'opacity:.5' : ''}"><div class="row" style="justify-content:space-between"><b>${em[r.kind] || '🐞'} ${esc(r.name)}</b><span class="muted">${esc(new Date(r.at).toLocaleString())}</span></div>
+        <p style="margin:6px 0;white-space:pre-wrap">${esc(r.text)}</p>
+        <div class="muted" style="font-size:12px">${esc([c.screen, c.game && 'game ' + c.game, c.phase, c.cardId && 'card ' + c.cardId, c.viewport, c.lang].filter(Boolean).join(' · '))}</div>
+        <button class="ghost sm" style="margin-top:6px" data-act="toggleReport" data-id="${esc(r.id)}">${r.status === 'done' ? t('reopen') : '✓ ' + t('markDone')}</button></div>`;
+    }).join('')
+    : `<p class="muted">${t('inboxEmpty')}</p>`;
+}
+
 function renderHome() {
   stopPolling();
   const w = world();
   app.innerHTML = `
     <div class="top">
       <div class="brand" style="margin:6px 0"><div class="logo">💞</div><h1 style="font-size:24px">Between Us</h1></div>
-      <button class="ghost sm" data-act="editProfile">${avatar(S.me, 'sm')}</button>
+      <div class="row">${bugBtn()}<button class="ghost sm" data-act="editProfile">${avatar(S.me, 'sm')}</button></div>
     </div>
     <div class="seg big"><button class="${w === 'couple' ? 'on' : ''}" data-act="setWorld" data-v="couple">${t('worldCouple')}</button><button class="${w === 'friends' ? 'on' : ''}" data-act="setWorld" data-v="friends">${t('worldParty')}</button></div>
     <div id="invites"></div>
@@ -627,7 +676,7 @@ async function renderPlace() {
   const price = (x) => (c.owned.includes(x.id) ? '✓' : '✨' + x.price);
   const myFrame = c.frames[S.me.id] || 'none';
   app.innerHTML = `
-    <div class="top"><button class="ghost sm" data-act="home">← ${t('back')}</button><span class="chip">✨ ${c.sparks} ${t('sparksL')}</span></div>
+    <div class="top"><button class="ghost sm" data-act="home">← ${t('back')}</button><div class="row">${bugBtn()}<span class="chip">✨ ${c.sparks} ${t('sparksL')}</span></div></div>
     <h2 style="margin:8px 4px 0">🏠 ${t('placeTitle')}</h2><p class="muted" style="margin:4px">${t('placeHint')}</p>
     <div class="roomview"><div class="wall" style="background:linear-gradient(180deg,${th.wall},${th.wall}cc)"></div><div class="floor" style="background:${th.floor}"></div>
       ${c.catalog.slots.map((sl) => { const [x, y, cls] = SLOT_POS[sl]; const it = c.placed[sl] && item(c.placed[sl]);
@@ -656,7 +705,7 @@ async function renderKeeps() {
   stopPolling();
   try { await loadFriendsOnce(); await loadCouple(); } catch (e) { toast(e.message); }
   const c = S.couple; if (!c) { location.hash = ''; return; }
-  app.innerHTML = `<div class="top"><button class="ghost sm" data-act="home">← ${t('back')}</button></div>
+  app.innerHTML = `<div class="top"><button class="ghost sm" data-act="home">← ${t('back')}</button>${bugBtn()}</div>
     <h2 style="margin:8px 4px">⭐ ${t('keepsTitle')}</h2>
     ${c.keeps.length ? c.keeps.map((k) => `<div class="keep"><div class="qq">${esc(k.q)}</div>${k.lines.map((l) => `<div class="bub"><small>${esc(l.name)}</small>${esc(l.text)}</div>`).join('')}
       <div class="row" style="margin-top:6px"><span class="muted grow">${new Date(k.at).toLocaleDateString(S.lang === 'pt' ? 'pt-BR' : 'en-US')}</span><button class="ghost sm" data-act="unkeep" data-id="${k.id}">${t('remove')}</button></div></div>`).join('')
@@ -685,7 +734,7 @@ function renderBar() {
   const nh = v.mode === 'nhie';
   const html = `
     <div class="top"><button class="ghost sm" data-act="home">← ${t('back')}</button>
-      <div class="row"><button class="alt sm" data-act="openHistory" title="${t('lookBack')}">📜</button>
+      <div class="row">${bugBtn()}<button class="alt sm" data-act="openHistory" title="${t('lookBack')}">📜</button>
       ${v.mode && v.isHost ? `<button class="alt sm" data-act="askLeave">🎮 ${t('games')}</button>` : ''}
       <button class="alt sm" data-act="openChat">💬${n ? `<span class="badge">${n}</span>` : ''}</button></div></div>
     <div class="card players">
@@ -1000,7 +1049,14 @@ const handlers = {
   choose(el) { sendAct('choose', el); },
   sendWrite() { sendAct('sendWrite'); },
   sendChat() { sendAct('sendChat'); },
-  openChat, openHistory, closeSheet,
+  openChat, openHistory, closeSheet, openReport, sendReport, openInbox,
+  repKind(el) { S.repKind = el.dataset.v; document.querySelectorAll('#repKinds button').forEach((b) => b.classList.toggle('on', b.dataset.v === S.repKind)); },
+  async toggleReport(el) { try { await api('POST', '/api/reports/' + el.dataset.id + '/done'); const r = await api('GET', '/api/reports'); S.reports = r.reports; renderInbox(); } catch (e) { toast(e.message); } },
+  async copyReports() {
+    const em = { bug: 'BUG', fix: 'FIX', idea: 'IDEA', other: 'OTHER' };
+    const txt = S.reports.filter((r) => r.status === 'new').map((r) => `[${em[r.kind] || r.kind}] ${r.name} ${new Date(r.at).toLocaleString()}\n${r.text}\n(${Object.entries(r.context || {}).filter(([k, v]) => v && k !== 'agent').map(([k, v]) => k + '=' + v).join(', ')})`).join('\n\n');
+    try { await navigator.clipboard.writeText(txt); toast(t('copied')); } catch (e) { toast(txt ? 'Select and copy manually' : t('inboxEmpty')); }
+  },
   sheetBg(el, e) { if (e.target === el) closeSheet(); },
 };
 document.addEventListener('click', (e) => {

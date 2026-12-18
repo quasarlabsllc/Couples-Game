@@ -73,8 +73,11 @@ function publicUser(u) {
   };
 }
 // the signed-in player's own view: also includes the saved photo (even when an emoji is showing) and account info
+// Usernames (comma-separated, set in the ADMIN_USERNAMES env var) that may read the bug-report inbox.
+const ADMINS = String(process.env.ADMIN_USERNAMES || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+const isAdmin = (u) => !!u.username && ADMINS.includes(String(u.username).toLowerCase());
 function selfUser(u) {
-  return { ...publicUser(u), savedPhoto: u.photo || null, usePhoto: u.use_photo !== false, email: u.email || null, hasAccount: !!u.password_hash };
+  return { ...publicUser(u), savedPhoto: u.photo || null, usePhoto: u.use_photo !== false, email: u.email || null, hasAccount: !!u.password_hash, admin: isAdmin(u) };
 }
 
 /* ---------- accounts: passwords and email codes ---------- */
@@ -966,6 +969,36 @@ async function handleApi(req, res, url) {
     if (!CARD_INDEX[body.cardId]) fail(404, 'Unknown prompt');
     const vote = body.vote === 1 ? 1 : -1;
     await pool.query('INSERT INTO flags (user_id, card_id, vote) VALUES ($1, $2, $3) ON CONFLICT (user_id, card_id) DO UPDATE SET vote = EXCLUDED.vote, created_at = now()', [me.id, body.cardId, vote]);
+    return send(res, 200, { ok: true });
+  }
+
+  // Bug reports, ideas and fixes sent from the 🐞 button.
+  if (pathname === '/api/report' && method === 'POST') {
+    const body = await readJson(req);
+    const text = typeof body.text === 'string' ? body.text.trim().slice(0, 2000) : '';
+    if (text.length < 3) fail(400, 'Please write a few words about it.');
+    const kind = ['bug', 'fix', 'idea', 'other'].includes(body.kind) ? body.kind : 'bug';
+    const c = body.context && typeof body.context === 'object' ? body.context : {};
+    const ctx = {};
+    for (const k of ['screen', 'room', 'game', 'phase', 'heat', 'cardId', 'lang', 'viewport', 'agent', 'app']) {
+      if (c[k] !== undefined && c[k] !== null) ctx[k] = String(c[k]).slice(0, 200);
+    }
+    const { rows: recent } = await pool.query("SELECT count(*)::int AS n FROM reports WHERE user_id = $1 AND created_at > now() - interval '1 minute'", [me.id]);
+    if (recent[0].n >= 3) fail(429, 'Slow down a little. You can send more in a minute.');
+    await pool.query('INSERT INTO reports (user_id, kind, text, context) VALUES ($1, $2, $3, $4)', [me.id, kind, text, ctx]);
+    return send(res, 200, { ok: true });
+  }
+  if (pathname === '/api/reports' && method === 'GET') {
+    if (!isAdmin(me)) fail(403, 'Not allowed');
+    const { rows } = await pool.query(
+      `SELECT r.id, r.kind, r.text, r.context, r.status, r.created_at, u.name, u.username
+       FROM reports r LEFT JOIN users u ON u.id = r.user_id ORDER BY (r.status = 'new') DESC, r.created_at DESC LIMIT 100`);
+    return send(res, 200, { reports: rows.map((r) => ({ id: String(r.id), kind: r.kind, text: r.text, context: r.context, status: r.status, at: r.created_at, name: r.name || '?', username: r.username || null })) });
+  }
+  if (parts[0] === 'api' && parts[1] === 'reports' && parts[3] === 'done' && method === 'POST') {
+    if (!isAdmin(me)) fail(403, 'Not allowed');
+    const id = /^\d{1,12}$/.test(parts[2]) ? parts[2] : fail(400, 'Bad id');
+    await pool.query("UPDATE reports SET status = CASE WHEN status = 'done' THEN 'new' ELSE 'done' END WHERE id = $1", [id]);
     return send(res, 200, { ok: true });
   }
 
