@@ -73,3 +73,5 @@ CREATE TABLE IF NOT EXISTS couples (
   state jsonb NOT NULL DEFAULT '{}'::jsonb,
   PRIMARY KEY (user_a, user_b)
 );
+
+ALTER TABLE flags ADD COLUMN IF NOT EXISTS vote smallint NOT NULL DEFAULT -1;

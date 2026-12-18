@@ -74,13 +74,17 @@ input[type=range]{padding:0;height:34px;border:0;background:transparent}
 .box h3 small{color:var(--muted);font-weight:600;font-size:12px}
 .slim{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 12px;margin-top:8px;border-radius:16px;min-height:58px;color:#fff;background:linear-gradient(120deg,var(--c),#00000066 160%)}
 .slim .ic{font-size:24px;flex:0 0 30px;text-align:center}
+.slim.picked{outline:2px solid #fff;outline-offset:-2px}
+.pickers{display:flex;gap:2px;margin-left:auto}.pickers .av{width:26px;height:26px;flex:0 0 26px;font-size:15px;border-width:2px}
+.card.invite{border:1px solid #ff5fa0aa;background:linear-gradient(120deg,#ff5fa033,#0000)}
 .slim b{display:block;font-size:15px;line-height:1.15}
 .slim span{display:block;font-size:12px;opacity:.9;font-weight:500;line-height:1.2}
 .slim em{font-style:normal;font-size:11px;font-weight:800;background:#00000045;border-radius:999px;padding:3px 8px;white-space:nowrap;margin-left:auto}
 .slim.off{opacity:.38;filter:grayscale(.6)}
 .rule{font-size:13px;opacity:.9;background:#00000033;border-radius:12px;padding:8px 10px;margin-top:8px}
 .turn{font-weight:800;background:#ffffff26;border-radius:14px;padding:10px 12px;margin-top:8px}
-.flag{background:transparent;color:#ffffffaa;min-height:34px;padding:6px 10px;font-size:13px;margin-top:10px}
+.flag{background:transparent;color:#ffffffaa;min-height:34px;padding:6px 12px;font-size:18px;margin-top:10px}
+.votes{display:flex;justify-content:center;gap:14px}.flag:disabled{opacity:.35}.flag.on:disabled{opacity:1;background:#ffffff1f;border-radius:999px}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .tile{position:relative;text-align:left;padding:16px 14px 14px;border-radius:22px;color:#fff;min-height:132px;display:flex;flex-direction:column;gap:6px;background:linear-gradient(160deg,var(--c),#00000055 140%);box-shadow:0 8px 22px #0006}
 .tile .ic{font-size:32px}
@@ -1110,6 +1114,10 @@ const MAX_PLAYERS = 8;
 const FINGERS = 5;
 const idsOf = (room) => room.state.players || [room.p1, room.p2].filter(Boolean);
 const isMember = (room, uid) => idsOf(room).includes(uid);
+// A couple room (made with "Play together") is only for its two people.
+const isPrivate = (room) => !!room.p2 && room.state.audience !== 'friends';
+const isHost = (room, uid) => room.p1 === uid;
+const hostOnly = (room, uid) => { if (!isHost(room, uid)) fail(403, 'Only the host can do that'); };
 const ringTarget = (ids, uid) => ids[(ids.indexOf(uid) + 1) % ids.length];
 
 function newState(p1, p2) {
@@ -1527,6 +1535,11 @@ function roomView(room, state, players, uid, lang) {
     me: uid,
     players: players.map((p) => ({ ...p, score: state.scores[p.id] ?? 0, fingers: state.mode === 'nhie' ? (state.fingers[p.id] ?? FINGERS) : null })),
     ready: ids.length >= 2,
+    host: room.p1,
+    isHost: room.p1 === uid,
+    hostName: (players.find((p) => p.id === room.p1) || {}).name || '',
+    picks: state.picks || {},
+    private: isPrivate(room),
     maxPlayers: MAX_PLAYERS,
     playStyle: state.play,
     partnerName: (players.find((p) => p.id !== uid) || {}).name || '',
@@ -1695,10 +1708,10 @@ const mockFetch=async(url,opts={})=>{
   if(path==='/api/rooms'&&m==='GET')return ok({rooms:ROOM?[{code:'DEMO01',phase:ROOM.state.phase,partner:ROOM.state.players.includes('bot')?BOT:(ROOM.state.players.includes('bot2')?BOT2:null),count:ROOM.state.players.length,others:[]}]:[]});
   if((path==='/api/rooms'&&m==='POST')||path==='/api/rooms/join'){
     MSGS=[];botTimers={};
-    if(path==='/api/rooms'&&m==='POST'&&body.friendId==='bot2'){ROOM={code:'DEMO01',p1:'me',p2:'bot2',state:newState('me','bot2')};ROOM.state.used=JSON.parse(JSON.stringify(cpl('bot2').seen));botSay('bot2','Oi! Eu sou o Biscuit 🐕 Bora jogar?');}
-    else if(path==='/api/rooms'&&m==='POST'&&body.friendId==='bot'){ROOM={code:'DEMO01',p1:'me',p2:'bot',state:newState('me','bot')};ROOM.state.used=JSON.parse(JSON.stringify(cpl('bot').seen));botSay('bot','Hi! I am Fudge 🦊 Pick a game.');}
+    if(path==='/api/rooms'&&m==='POST'&&body.friendId==='bot2'){ROOM={code:'DEMO01',p1:'me',p2:'bot2',state:newState('me','bot2')};ROOM.state.used=JSON.parse(JSON.stringify(cpl('bot2').seen));botSay('bot2','Oi! Eu sou o Biscuit 🐕 Bora jogar?');setTimeout(()=>{if(ROOM&&ROOM.state.phase==='lobby'){ROOM.state.picks={bot2:'meld'};}},2500);}
+    else if(path==='/api/rooms'&&m==='POST'&&body.friendId==='bot'){ROOM={code:'DEMO01',p1:'me',p2:'bot',state:newState('me','bot')};ROOM.state.used=JSON.parse(JSON.stringify(cpl('bot').seen));botSay('bot','Hi! I am Fudge 🦊 Pick a game.');setTimeout(()=>{if(ROOM&&ROOM.state.phase==='lobby'){ROOM.state.picks={bot:'wyr'};}},2500);}
     else if(path==='/api/rooms'&&m==='POST'&&!body.friendId){ROOM={code:'DEMO01',p1:'me',p2:null,state:newState('me')};if(body.audience==='friends')ROOM.state.audience='friends';const r=ROOM;setTimeout(()=>{if(ROOM===r&&!r.state.players.includes('bot')){r.state.players.push('bot');r.state.scores.bot=0;r.p2='bot';botSay('bot','Hi! I am Fudge 🦊 I just joined with your code.');}},2500);}
-    else{ROOM={code:'DEMO01',p1:'me',p2:'bot',state:newState('me','bot')};botSay('bot','Hi! I am Fudge 🦊 Pick a game.');}
+    else{ROOM={code:'DEMO01',p1:'me',p2:'bot',state:newState('me','bot')};botSay('bot','Hi! I am Fudge 🦊 Pick a game.');setTimeout(()=>{if(ROOM&&ROOM.state.phase==='lobby'){ROOM.state.picks={bot:'wyr'};}},2500);}
     return ok({code:'DEMO01'},201);}
   const mm=path.match(/^\/api\/rooms\/([A-Z0-9]+)(?:\/(\w+))?$/);
   if(mm&&ROOM){
@@ -1707,7 +1720,8 @@ const mockFetch=async(url,opts={})=>{
       return ok({view:roomView(ROOM,ROOM.state,ROOM.state.players.map(id=>id==='me'?ME:id==='bot'?BOT:BOT2),'me',ME.lang),messages:MSGS.filter(x=>x.id>since)});}
     const st=ROOM.state;
     if(act==='invite'){const add=['bot','bot2'].find(x=>!st.players.includes(x));if(!add)return err(409,'Everyone is already here');st.players.push(add);st.scores[add]=0;if(st.mode==='nhie')st.fingers[add]=5;botSay(add,add==='bot'?'Hi! I am Fudge 🦊':'Oi! Eu sou o Biscuit 🐕');}
-    else if(act==='mode')startMode(st,ROOM,body);
+    else if(act==='mode'){startMode(st,ROOM,body);st.picks={};}
+    else if(act==='pick'){st.picks=st.picks||{};st.picks.me=st.picks.me===body.mode?null:body.mode;}
     else if(act==='heat')setHeat(st,body);
     else if(act==='sips')setSips(st,body);
     else if(act==='audience')setAudience(st,body);
@@ -1745,11 +1759,14 @@ const UI = {
     sips: '🍺 Sips mode', sipsHint: 'Never Have I Ever: take a sip when you own up. Off by default. Drink responsibly.',
     tagSweet: '💗 Partner', tagFriends: '🎉 Friends', tagSpicy: '🌶 Spicy',
     howPlay: 'How are you playing?', online: 'Online', passPlay: 'Pass & Play', soon: 'soon',
-    roomLabel: 'Room', playersN: '{n} of {max} players', inviteMore: 'Share the code to let more people join.',
+    roomLabel: 'Room', playersN: '{n} of {max} players', inviteMore: 'Share the code to let more people join.', privateRoom: 'Just the two of you. Nobody else can join.',
+    invitedYou: '{name} invited you to play', joinBtn: 'Join', invSent: 'Invite sent to {name}', invWait: 'Waiting for {name} to join…', invResend: 'Send again', invPending: 'Invite sent · waiting',
+    hostPicks: '{name} picks the game. Tap the ones you want and {name} will see them.', youPick: 'You pick the game. {name}\'s picks show their icon.', hostOnlyHeat: '{name} sets the heat',
+    picked: 'Picked', onlyHost: 'Only {name} can change the game', newInvite: '💌 {name} invited you to play!',
     waitingMany: 'Waiting for {names}…', sitOut: "You're out. Watch the others finish!",
     winnerIs: '🏆 {name} wins!', noWinner: 'Everyone ran out of fingers. Nobody wins!', playAgain: 'Play again',
     drink: '🍺 Drink', fingers: 'fingers', haveDone: 'Has done it', neverDone: 'Never',
-    flag: '👎 Bad prompt', flagged: 'Thanks! We will fix it.', guessAbout: 'Guess about {name}', mostVotes: 'Most votes: {names}',
+    flag: '👎', like: '👍', flagged: 'Thanks! We will fix it.', liked: 'Thanks! More like this.', guessAbout: 'Guess about {name}', mostVotes: 'Most votes: {names}',
     ageTitle: 'Adults only', ageBody: 'This game has flirty and adult prompts. Are you 18 or older?', ageYes: "Yes, I'm 18+", ageNo: 'No', ageSorry: 'Sorry, this game is for adults only.',
     welcome2: 'Welcome to Between Us', welcomeSub: 'Create an account to keep your profile and friends on any phone, or play without one.',
     createAccount: 'Create account', logIn: 'Log in', guest: 'Continue without account', stayLogged: 'We keep you logged in on this device, so you only do this once.',
@@ -1796,11 +1813,14 @@ const UI = {
     sips: '🍺 Modo gole', sipsHint: 'Eu Nunca: tome um gole quando confessar. Desligado por padrão. Beba com responsabilidade.',
     tagSweet: '💗 Casal', tagFriends: '🎉 Amigos', tagSpicy: '🌶 Ousado',
     howPlay: 'Como vocês vão jogar?', online: 'Online', passPlay: 'Passa o celular', soon: 'em breve',
-    roomLabel: 'Sala', playersN: '{n} de {max} jogadores', inviteMore: 'Compartilhe o código para entrar mais gente.',
+    roomLabel: 'Sala', playersN: '{n} de {max} jogadores', inviteMore: 'Compartilhe o código para entrar mais gente.', privateRoom: 'Só vocês dois. Ninguém mais pode entrar.',
+    invitedYou: '{name} te convidou para jogar', joinBtn: 'Entrar', invSent: 'Convite enviado para {name}', invWait: 'Esperando {name} entrar…', invResend: 'Enviar de novo', invPending: 'Convite enviado · esperando',
+    hostPicks: '{name} escolhe o jogo. Toque nos que você quer e {name} vai ver.', youPick: 'Você escolhe o jogo. As escolhas de {name} mostram o ícone.', hostOnlyHeat: '{name} escolhe o nível',
+    picked: 'Escolhido', onlyHost: 'Só {name} pode trocar o jogo', newInvite: '💌 {name} te convidou para jogar!',
     waitingMany: 'Esperando {names}…', sitOut: 'Você saiu. Veja os outros terminarem!',
     winnerIs: '🏆 {name} venceu!', noWinner: 'Todo mundo ficou sem dedos. Ninguém venceu!', playAgain: 'Jogar de novo',
     drink: '🍺 Beba', fingers: 'dedos', haveDone: 'Já fez', neverDone: 'Nunca',
-    flag: '👎 Pergunta ruim', flagged: 'Valeu! Vamos corrigir.', guessAbout: 'Palpite sobre {name}', mostVotes: 'Mais votos: {names}',
+    flag: '👎', like: '👍', flagged: 'Valeu! Vamos corrigir.', liked: 'Valeu! Mais assim.', guessAbout: 'Palpite sobre {name}', mostVotes: 'Mais votos: {names}',
     ageTitle: 'Só para adultos', ageBody: 'Este jogo tem perguntas provocantes e adultas. Você tem 18 anos ou mais?', ageYes: 'Sim, tenho 18+', ageNo: 'Não', ageSorry: 'Desculpe, este jogo é só para adultos.',
     welcome2: 'Bem-vindo ao Between Us', welcomeSub: 'Crie uma conta para manter seu perfil e amigos em qualquer celular, ou jogue sem conta.',
     createAccount: 'Criar conta', logIn: 'Entrar', guest: 'Continuar sem conta', stayLogged: 'Mantemos você conectado neste aparelho, então você só faz isso uma vez.',
@@ -1860,7 +1880,7 @@ const S = { token: localStorage.getItem('cg_token'), me: null, meta: null, lang:
   code: null, view: null, msgs: [], lastMsgId: 0, seenMsgId: 0, sig: '', timer: null, busy: false, draft: null };
 const app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const t = (k, v = {}) => { let s = (UI[S.lang] && UI[S.lang][k]) || UI.en[k] || k; for (const [a, b] of Object.entries(v)) s = s.replace('{' + a + '}', b); return s; };
+const t = (k, v = {}) => { let s = (UI[S.lang] && UI[S.lang][k]) || UI.en[k] || k; for (const [a, b] of Object.entries(v)) s = s.split('{' + a + '}').join(String(b)); return s; };
 const frameOf = (p) => (S.frames && p && p.id && S.frames[p.id] && S.frames[p.id] !== 'none' ? ' fr-' + S.frames[p.id] : '');
 const avatar = (p, cls = '') => (cls = cls + frameOf(p), p.photo)
   ? `<span class="av ${cls}" style="background:${esc(p.color)}"><img alt="" src="${esc(p.photo)}"></span>`
@@ -2051,6 +2071,7 @@ function renderHome() {
       <button class="ghost sm" data-act="editProfile">${avatar(S.me, 'sm')}</button>
     </div>
     <div class="seg big"><button class="${w === 'couple' ? 'on' : ''}" data-act="setWorld" data-v="couple">${t('worldCouple')}</button><button class="${w === 'friends' ? 'on' : ''}" data-act="setWorld" data-v="friends">${t('worldParty')}</button></div>
+    <div id="invites"></div>
     ${w === 'couple' ? '<div id="coupleBox"><div class="card muted center">…</div></div>' : `
       <button class="wide" data-act="newParty" style="min-height:60px;font-size:17px;margin-top:14px">🎉 ${t('newParty')}</button>
       <div class="card"><h2>${t('joinRoom')}</h2>
@@ -2122,10 +2143,26 @@ async function loadHome() {
       <button class="sm" data-act="accept" data-id="${p.id}">${t('accept')}</button><button class="ghost sm" data-act="decline" data-id="${p.id}">${t('decline')}</button></div>`).join(''));
     put('friends', f.friends.length ? f.friends.map((p) => `<div class="card row">${avatar(p)}<b class="grow">${esc(p.name)}</b>
       <button class="alt sm" data-act="invite" data-id="${p.id}">${t('play')}</button></div>`).join('') : `<p class="muted" style="padding:0 4px">${t('noFriends')}</p>`);
-    put('rooms', r.rooms.length ? r.rooms.map((x) => `<div class="card row">${x.partner ? avatar(x.partner) : '<span class="av">⏳</span>'}
-      <div class="grow"><b>${x.partner ? esc(x.partner.name) + (x.count > 2 ? ' +' + (x.count - 2) : '') : t('waitJoin')}</b><div class="muted"><span class="code" style="letter-spacing:2px">${esc(x.code)}</span>${x.count > 2 ? ' · ' + t('withN', { n: x.count }) : ''}</div></div>
+    const invs = r.rooms.filter((x) => x.invite);
+    put('invites', invs.map((x) => `<div class="card row invite">${x.invite.from ? avatar(x.invite.from) : ''}<div class="grow"><b>${t('invitedYou', { name: esc(x.invite.from ? x.invite.from.name : '') })}</b></div>
+      <button class="sm" data-act="acceptInvite" data-code="${esc(x.code)}">${t('joinBtn')}</button><button class="ghost sm" data-act="declineInvite" data-code="${esc(x.code)}">✕</button></div>`).join(''));
+    notifyInvites(invs);
+    const mine = r.rooms.filter((x) => !x.invite);
+    put('rooms', mine.length ? mine.map((x) => `<div class="card row">${x.partner ? avatar(x.partner) : '<span class="av">⏳</span>'}
+      <div class="grow"><b>${x.partner ? esc(x.partner.name) + (x.count > 2 ? ' +' + (x.count - 2) : '') : t('waitJoin')}</b><div class="muted">${x.pending ? t('invPending') + ' · ' : ''}<span class="code" style="letter-spacing:2px">${esc(x.code)}</span>${x.count > 2 ? ' · ' + t('withN', { n: x.count }) : ''}</div></div>
       <button class="alt sm" data-act="openRoom" data-code="${esc(x.code)}">${t('open')}</button></div>`).join('') : `<p class="muted" style="padding:0 4px">${t('noRooms')}</p>`);
   } catch (e) { /* keep last list */ }
+}
+
+function notifyInvites(invs) {
+  let seen; try { seen = JSON.parse(sessionStorage.getItem('cg_inv') || '{}'); } catch (e) { seen = {}; }
+  for (const x of invs) {
+    const k = x.code + ':' + x.invite.at;
+    if (seen[k]) continue; seen[k] = 1;
+    toast(t('newInvite', { name: x.invite.from ? x.invite.from.name : '' }));
+    try { navigator.vibrate && navigator.vibrate([80, 60, 80]); } catch (e) { /* ignore */ }
+  }
+  try { sessionStorage.setItem('cg_inv', JSON.stringify(seen)); } catch (e) { /* ignore */ }
 }
 
 /* ---------- our place + keepsakes ---------- */
@@ -2199,7 +2236,7 @@ function renderBar() {
   const html = `
     <div class="top"><button class="ghost sm" data-act="home">← ${t('back')}</button>
       <div class="row"><button class="alt sm" data-act="openHistory" title="${t('lookBack')}">📜</button>
-      ${v.mode ? `<button class="alt sm" data-act="askLeave">🎮 ${t('games')}</button>` : ''}
+      ${v.mode && v.isHost ? `<button class="alt sm" data-act="askLeave">🎮 ${t('games')}</button>` : ''}
       <button class="alt sm" data-act="openChat">💬${n ? `<span class="badge">${n}</span>` : ''}</button></div></div>
     <div class="card players">
       ${v.players.map((p) => `<div class="pl" style="${nh && p.fingers === 0 ? 'opacity:.4' : ''}">${avatar(p, v.players.length > 2 ? 'sm' : '')}<div><b>${esc(p.name)}</b><span class="score">${nh ? '✋'.repeat(p.fingers) || '💀' : p.score + ' ★'}</span></div></div>`).join('')}
@@ -2209,11 +2246,15 @@ function renderBar() {
 }
 function renderStage(force) {
   const v = S.view;
-  const sig = JSON.stringify([v.phase, v.mode, v.card && v.card.id, v.answered, v.guessed, v.ready, v.heat, v.sips, v.audience, v.players.map((p) => p.id), v.reveal && v.reveal.cardId, v.winner, v.spot && v.spot.id]);
+  const sig = JSON.stringify([v.phase, v.mode, v.card && v.card.id, v.answered, v.guessed, v.ready, v.heat, v.sips, v.audience, v.players.map((p) => p.id), v.reveal && v.reveal.cardId, v.winner, v.spot && v.spot.id, v.picks, v.inviting]);
   if (sig === S.sig && !force) return; S.sig = sig;
   const el = document.getElementById('stage');
   if (!v.ready) {
-    el.innerHTML = `<div class="card center"><div style="font-size:44px">💌</div><h2>${t('waitJoin')}</h2><p class="muted">${t('shareCode')}</p>
+    el.innerHTML = v.inviting
+      ? `<div class="card center"><div style="font-size:44px">💌</div><h2>${t('invSent', { name: esc(v.inviting) })}</h2>
+        <div class="waiting" style="justify-content:center"><span class="dot"></span><span>${t('invWait', { name: esc(v.inviting) })}</span></div>
+        <button class="alt" data-act="resendInvite">${t('invResend')}</button></div>`
+      : `<div class="card center"><div style="font-size:44px">💌</div><h2>${t('waitJoin')}</h2><p class="muted">${t('shareCode')}</p>
       <div class="code" style="font-size:34px;margin:8px 0">${esc(v.code)}</div><button class="alt" data-act="copyCode">${t('copy')}</button></div>`;
     return;
   }
@@ -2230,24 +2271,30 @@ function lobbyHtml(v) {
   const shelf = (S.meta.shelves || {})[party ? 'friends' : 'couple'] || S.meta.games.map((g) => g.id);
   const games = shelf.map((id) => S.meta.games.find((g) => g.id === id)).filter(Boolean);
   const ok = (g) => { const [lo, hi] = g.players || [2, 8]; return n >= lo && n <= hi; };
+  const host = v.isHost, hn = esc(v.hostName);
+  const pickers = (id) => v.players.filter((p) => v.picks[p.id] === id);
   const tiles = [...games.filter(ok), ...games.filter((g) => !ok(g))].map((g) => {
     const [lo, hi] = g.players || [2, 8];
+    const who = pickers(g.id), mineOn = v.picks[v.me] === g.id;
+    const badge = who.length ? `<span class="pickers">${who.map((p) => avatar(p, 'xs')).join('')}</span>` : '';
     const why = n > hi ? t('upTo', { n: hi }) : n < lo ? t('unlockMore', { n: lo - n }) : '';
     const tags = [g.minHeat && v.heat < g.minHeat ? t('spicyLock') : '', g.sips && v.sips ? t('tagSips') : ''].filter(Boolean).join(' ');
-    return `<button class="slim ${why ? 'off' : ''}" style="--c:${g.color}" ${why ? 'disabled' : `data-act="mode" data-v="${g.id}"`}><div class="ic">${g.icon}</div>
-      <div class="grow"><b>${esc(g.name[S.lang])}</b><span>${esc(g.desc[S.lang])}</span></div>${why || tags ? `<em>${why || tags}</em>` : ''}</button>`;
+    return `<button class="slim ${why ? 'off' : ''} ${mineOn && !host ? 'picked' : ''}" style="--c:${g.color}" ${why ? 'disabled' : `data-act="${host ? 'mode' : 'pick'}" data-v="${g.id}"`}><div class="ic">${g.icon}</div>
+      <div class="grow"><b>${esc(g.name[S.lang])}</b><span>${esc(g.desc[S.lang])}</span></div>${badge}${why || tags ? `<em>${why || tags}</em>` : ''}</button>`;
   }).join('');
   return `<div class="card"><div class="row"><div class="grow"><b>${t('roomLabel')} <span class="code">${esc(v.code)}</span></b><div class="muted">${party ? t('playersN', { n, max: v.maxPlayers }) : t('twoPlayers')}</div></div>
-      <button class="alt sm" data-act="copyCode">${t('copy')}</button></div>
-      <p class="muted" style="margin:8px 0 0">${t('inviteMore')}</p>
+      ${v.private ? '' : `<button class="alt sm" data-act="copyCode">${t('copy')}</button>`}</div>
+      <p class="muted" style="margin:8px 0 0">${v.private ? t('privateRoom') : t('inviteMore')}</p>
       ${typeof PREVIEW !== 'undefined' && n < 3 ? `<button class="alt sm" style="margin-top:8px" data-act="previewInvite">➕ ${t('previewInvite', { name: v.players.some((p) => p.name === 'Biscuit') ? 'Fudge' : 'Biscuit' })}</button>` : ''}</div>
     <div class="card">
-      <div class="seg seg3">${[0, 1, 2].map((h) => `<button class="${v.heat === h ? 'on' : ''}" data-act="heat" data-v="${h}">${t('heat' + h)}</button>`).join('')}</div>
+      <div class="seg seg3">${[0, 1, 2].map((h) => `<button class="${v.heat === h ? 'on' : ''}" ${host ? `data-act="heat" data-v="${h}"` : 'disabled'}>${t('heat' + h)}</button>`).join('')}</div>
       <p class="muted" style="margin:8px 0 12px">${t('heatHint' + v.heat)}</p>
-      <div class="row wrap"><button class="chip btn ${v.sips ? 'on' : ''}" data-act="sips">${t('sips')}: ${v.sips ? 'ON' : 'OFF'}</button>
-      <button class="chip btn" data-act="audience" data-v="${party ? 'couple' : 'friends'}">${t('switchTo', { w: party ? t('worldCouple') : t('worldParty') })}</button></div>
+      ${host ? `<div class="row wrap"><button class="chip btn ${v.sips ? 'on' : ''}" data-act="sips">${t('sips')}: ${v.sips ? '✓' : '✕'}</button>
+      ${v.private ? '' : `<button class="chip btn" data-act="audience" data-v="${party ? 'couple' : 'friends'}">${t('switchTo', { w: party ? t('worldCouple') : t('worldParty') })}</button>`}</div>`
+      : `<p class="muted" style="margin:0">${t('hostOnlyHeat', { name: hn })} · ${t('sips')}: ${v.sips ? '✓' : '✕'}</p>`}
       ${v.sips ? `<p class="muted" style="margin:8px 0 0">${t('sipsHint')}</p>` : ''}</div>
-    <div class="box"><h3>${party ? t('shelfParty') : t('shelfCouple')}</h3>${tiles}</div>`;
+    <div class="box"><h3>${party ? t('shelfParty') : t('shelfCouple')}</h3>
+      <p class="muted" style="margin:0 0 4px">${host ? t('youPick', { name: esc((v.players.find((p) => p.id !== v.me) || {}).name || '') }) : t('hostPicks', { name: hn })}</p>${tiles}</div>`;
 }
 const nameList = (arr) => arr.map(esc).join(', ');
 function gameHtml(v) {
@@ -2334,7 +2381,7 @@ function gameHtml(v) {
       body += `<div class="row" style="margin-top:16px">${v.players.length === 2 ? `<button class="alt" style="background:#ffffff26;color:#fff" data-act="keepRound">${t('keepIt')}</button>` : ''}<button class="grow" style="background:#fff;color:#2a1a4a" data-act="next">${t('next')} →</button></div>`;
     }
   }
-  return `<div class="gamecard" style="--c:${g.color}">${head}${body}<div class="center"><button class="flag" data-act="flag" data-id="${esc(c.id)}">${t('flag')}</button></div></div>`;
+  return `<div class="gamecard" style="--c:${g.color}">${head}${body}<div class="center votes"><button class="flag" data-act="vote" data-v="1" data-id="${esc(c.id)}" aria-label="Good prompt">${t('like')}</button><button class="flag" data-act="vote" data-v="-1" data-id="${esc(c.id)}" aria-label="Bad prompt">${t('flag')}</button></div></div>`;
 }
 function answerForm(c, isGuess) {
   let html = '';
@@ -2470,12 +2517,16 @@ const handlers = {
   audience(el) { roomAct('audience', { audience: el.dataset.v }); },
   heat(el) { roomAct('heat', { heat: Number(el.dataset.v) }); },
   sips() { roomAct('sips', { sips: !S.view.sips }); },
-  async flag(el) { try { await api('POST', '/api/flag', { cardId: el.dataset.id }); el.disabled = true; el.textContent = t('flagged'); } catch (e) { toast(e.message); } },
+  async vote(el) { const v = +el.dataset.v; try { await api('POST', '/api/flag', { cardId: el.dataset.id, vote: v }); el.parentElement.querySelectorAll('button').forEach((b) => { b.disabled = true; b.classList.toggle('on', b === el); }); toast(t(v > 0 ? 'liked' : 'flagged')); } catch (e) { toast(e.message); } },
   ageYes() { localStorage.setItem('cg_18', '1'); route(); },
   ageNo() { app.innerHTML = `<div class="card center"><div style="font-size:44px">🔒</div><h2>${t('ageSorry')}</h2></div>`; },
   mode(el) { const g = S.meta.games.find((x) => x.id === el.dataset.v); if (g && g.minHeat && S.view && S.view.heat < g.minHeat) { S.pendingMode = el.dataset.v; return confirmSheet(t('spicyLock'), t('spicyNeeded'), [{ act: 'closeSheet', label: t('cancel'), cls: 'ghost' }, { act: 'confirmHeatMode', label: t('switchHeat'), cls: '' }]); }
     const b = { mode: el.dataset.v }; if (el.dataset.sips) b.sips = true; if (el.dataset.heat !== undefined) b.heat = Number(el.dataset.heat); roomAct('mode', b); },
   next() { roomAct('next'); },
+  pick(el) { roomAct('pick', { mode: el.dataset.v }); },
+  async acceptInvite(el) { try { const r = await api('POST', '/api/rooms/join', { code: el.dataset.code }); setHash('#/room/' + r.code); } catch (e) { toast(e.message); } },
+  async declineInvite(el) { try { await api('POST', '/api/rooms/' + el.dataset.code + '/decline'); const b = document.getElementById('invites'); if (b) b.dataset.h = ''; loadHome(); } catch (e) { toast(e.message); } },
+  async resendInvite() { const p = S.view && S.view.invitingId; if (!p) return; try { await api('POST', '/api/rooms', { friendId: p }); toast('💌'); } catch (e) { toast(e.message); } },
   setWorld(el) { localStorage.setItem('cg_world', el.dataset.v); renderHome(); },
   async newParty() { try { const r = await api('POST', '/api/rooms', { audience: 'friends' }); setHash('#/room/' + r.code); } catch (e) { toast(e.message); } },
   pickPartner(el) { localStorage.setItem('cg_partner', el.dataset.id); S.couple = null; const b = document.getElementById('coupleBox'); if (b) b.dataset.h = ''; loadHome(); },

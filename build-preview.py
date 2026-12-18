@@ -1,6 +1,6 @@
 # Builds public/preview.html: the real UI + real game logic, with a simulated partner and no server.
 import re
-srv=open('server.js',encoding='utf-8').read()
+srv=open('game-server.js',encoding='utf-8').read()
 decks=open('decks.js',encoding='utf-8').read().replace("module.exports = { DECKS, TYPES, GAMES, SHELVES, SIPS_GAMES, LABELS, AVATARS, COLORS };","").replace("'use strict';","")
 decks=decks.replace("const PROMPTS = require('./prompts.json');","const PROMPTS = "+open('prompts.json',encoding='utf-8').read()+";")
 assert 'require(' not in decks
@@ -101,10 +101,10 @@ const mockFetch=async(url,opts={})=>{
   if(path==='/api/rooms'&&m==='GET')return ok({rooms:ROOM?[{code:'DEMO01',phase:ROOM.state.phase,partner:ROOM.state.players.includes('bot')?BOT:(ROOM.state.players.includes('bot2')?BOT2:null),count:ROOM.state.players.length,others:[]}]:[]});
   if((path==='/api/rooms'&&m==='POST')||path==='/api/rooms/join'){
     MSGS=[];botTimers={};
-    if(path==='/api/rooms'&&m==='POST'&&body.friendId==='bot2'){ROOM={code:'DEMO01',p1:'me',p2:'bot2',state:newState('me','bot2')};ROOM.state.used=JSON.parse(JSON.stringify(cpl('bot2').seen));botSay('bot2','Oi! Eu sou o Biscuit 🐕 Bora jogar?');}
-    else if(path==='/api/rooms'&&m==='POST'&&body.friendId==='bot'){ROOM={code:'DEMO01',p1:'me',p2:'bot',state:newState('me','bot')};ROOM.state.used=JSON.parse(JSON.stringify(cpl('bot').seen));botSay('bot','Hi! I am Fudge 🦊 Pick a game.');}
+    if(path==='/api/rooms'&&m==='POST'&&body.friendId==='bot2'){ROOM={code:'DEMO01',p1:'me',p2:'bot2',state:newState('me','bot2')};ROOM.state.used=JSON.parse(JSON.stringify(cpl('bot2').seen));botSay('bot2','Oi! Eu sou o Biscuit 🐕 Bora jogar?');setTimeout(()=>{if(ROOM&&ROOM.state.phase==='lobby'){ROOM.state.picks={bot2:'meld'};}},2500);}
+    else if(path==='/api/rooms'&&m==='POST'&&body.friendId==='bot'){ROOM={code:'DEMO01',p1:'me',p2:'bot',state:newState('me','bot')};ROOM.state.used=JSON.parse(JSON.stringify(cpl('bot').seen));botSay('bot','Hi! I am Fudge 🦊 Pick a game.');setTimeout(()=>{if(ROOM&&ROOM.state.phase==='lobby'){ROOM.state.picks={bot:'wyr'};}},2500);}
     else if(path==='/api/rooms'&&m==='POST'&&!body.friendId){ROOM={code:'DEMO01',p1:'me',p2:null,state:newState('me')};if(body.audience==='friends')ROOM.state.audience='friends';const r=ROOM;setTimeout(()=>{if(ROOM===r&&!r.state.players.includes('bot')){r.state.players.push('bot');r.state.scores.bot=0;r.p2='bot';botSay('bot','Hi! I am Fudge 🦊 I just joined with your code.');}},2500);}
-    else{ROOM={code:'DEMO01',p1:'me',p2:'bot',state:newState('me','bot')};botSay('bot','Hi! I am Fudge 🦊 Pick a game.');}
+    else{ROOM={code:'DEMO01',p1:'me',p2:'bot',state:newState('me','bot')};botSay('bot','Hi! I am Fudge 🦊 Pick a game.');setTimeout(()=>{if(ROOM&&ROOM.state.phase==='lobby'){ROOM.state.picks={bot:'wyr'};}},2500);}
     return ok({code:'DEMO01'},201);}
   const mm=path.match(/^\/api\/rooms\/([A-Z0-9]+)(?:\/(\w+))?$/);
   if(mm&&ROOM){
@@ -113,7 +113,8 @@ const mockFetch=async(url,opts={})=>{
       return ok({view:roomView(ROOM,ROOM.state,ROOM.state.players.map(id=>id==='me'?ME:id==='bot'?BOT:BOT2),'me',ME.lang),messages:MSGS.filter(x=>x.id>since)});}
     const st=ROOM.state;
     if(act==='invite'){const add=['bot','bot2'].find(x=>!st.players.includes(x));if(!add)return err(409,'Everyone is already here');st.players.push(add);st.scores[add]=0;if(st.mode==='nhie')st.fingers[add]=5;botSay(add,add==='bot'?'Hi! I am Fudge 🦊':'Oi! Eu sou o Biscuit 🐕');}
-    else if(act==='mode')startMode(st,ROOM,body);
+    else if(act==='mode'){startMode(st,ROOM,body);st.picks={};}
+    else if(act==='pick'){st.picks=st.picks||{};st.picks.me=st.picks.me===body.mode?null:body.mode;}
     else if(act==='heat')setHeat(st,body);
     else if(act==='sips')setSips(st,body);
     else if(act==='audience')setAudience(st,body);

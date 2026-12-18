@@ -186,6 +186,10 @@ const MAX_PLAYERS = 8;
 const FINGERS = 5;
 const idsOf = (room) => room.state.players || [room.p1, room.p2].filter(Boolean);
 const isMember = (room, uid) => idsOf(room).includes(uid);
+// A couple room (made with "Play together") is only for its two people.
+const isPrivate = (room) => !!room.p2 && room.state.audience !== 'friends';
+const isHost = (room, uid) => room.p1 === uid;
+const hostOnly = (room, uid) => { if (!isHost(room, uid)) fail(403, 'Only the host can do that'); };
 const ringTarget = (ids, uid) => ids[(ids.indexOf(uid) + 1) % ids.length];
 
 function newState(p1, p2) {
@@ -222,9 +226,12 @@ async function withRoom(code, uid, mutate, { join = false } = {}) {
     if (!room) fail(404, 'No room with that code');
     if (!isMember(room, uid)) {
       if (!join) fail(403, 'You are not in this room');
+      const invited = (room.state.invited || []).includes(uid);
+      if (isPrivate(room) && !invited && uid !== room.p1 && uid !== room.p2) fail(403, 'This room is private');
+      room.state.invited = (room.state.invited || []).filter((x) => x !== uid);
       const ids = idsOf(room);
       if (ids.length >= MAX_PLAYERS) fail(409, 'This room is full');
-      if (room.state.phase !== 'lobby' && room.state.phase !== 'reveal' && room.state.phase !== 'over') fail(409, 'A round is in progress. Try again after it ends.');
+      if (!invited && room.state.phase !== 'lobby' && room.state.phase !== 'reveal' && room.state.phase !== 'over') fail(409, 'A round is in progress. Try again after it ends.');
       const lim = room.state.mode && GAMES[room.state.mode].players;
       if (lim && ids.length + 1 > lim[1]) fail(409, 'This game is full. Try again after it ends.');
       room.state.players = [...ids, uid];
@@ -650,6 +657,11 @@ function roomView(room, state, players, uid, lang) {
     me: uid,
     players: players.map((p) => ({ ...p, score: state.scores[p.id] ?? 0, fingers: state.mode === 'nhie' ? (state.fingers[p.id] ?? FINGERS) : null })),
     ready: ids.length >= 2,
+    host: room.p1,
+    isHost: room.p1 === uid,
+    hostName: (players.find((p) => p.id === room.p1) || {}).name || '',
+    picks: state.picks || {},
+    private: isPrivate(room),
     maxPlayers: MAX_PLAYERS,
     playStyle: state.play,
     partnerName: (players.find((p) => p.id !== uid) || {}).name || '',
@@ -952,13 +964,14 @@ async function handleApi(req, res, url) {
   if (pathname === '/api/flag' && method === 'POST') {
     const body = await readJson(req);
     if (!CARD_INDEX[body.cardId]) fail(404, 'Unknown prompt');
-    await pool.query('INSERT INTO flags (user_id, card_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [me.id, body.cardId]);
+    const vote = body.vote === 1 ? 1 : -1;
+    await pool.query('INSERT INTO flags (user_id, card_id, vote) VALUES ($1, $2, $3) ON CONFLICT (user_id, card_id) DO UPDATE SET vote = EXCLUDED.vote, created_at = now()', [me.id, body.cardId, vote]);
     return send(res, 200, { ok: true });
   }
 
   if (pathname === '/api/flags' && method === 'GET') {
-    const { rows } = await pool.query('SELECT card_id, count(*)::int AS n FROM flags GROUP BY card_id ORDER BY n DESC, card_id');
-    return send(res, 200, { flags: rows.map((r) => ({ id: r.card_id, n: r.n, en: CARD_INDEX[r.card_id] ? (CARD_INDEX[r.card_id].en.options && CARD_INDEX[r.card_id].type === 'pick' ? CARD_INDEX[r.card_id].en.options.join(' / ') : CARD_INDEX[r.card_id].en.text) : '' })) });
+    const { rows } = await pool.query('SELECT card_id, count(*) FILTER (WHERE vote < 0)::int AS n, count(*) FILTER (WHERE vote > 0)::int AS up FROM flags GROUP BY card_id ORDER BY n DESC, up DESC, card_id');
+    return send(res, 200, { flags: rows.map((r) => ({ id: r.card_id, n: r.n, up: r.up, en: CARD_INDEX[r.card_id] ? (CARD_INDEX[r.card_id].en.options && CARD_INDEX[r.card_id].type === 'pick' ? CARD_INDEX[r.card_id].en.options.join(' / ') : CARD_INDEX[r.card_id].en.text) : '' })) });
   }
 
   if (parts[0] === 'api' && parts[1] === 'couple') {
@@ -987,15 +1000,19 @@ async function handleApi(req, res, url) {
 
   if (pathname === '/api/rooms' && method === 'GET') {
     const { rows } = await pool.query(
-      `SELECT code, p1, p2, state FROM rooms WHERE p1 = $1 OR p2 = $1 OR state->'players' @> to_jsonb($1::text)
+      `SELECT code, p1, p2, state FROM rooms WHERE p1 = $1 OR state->'players' @> to_jsonb($1::text) OR state->'invited' @> to_jsonb($1::text)
        ORDER BY created_at DESC LIMIT 30`, [me.id]);
-    const ids = [...new Set(rows.flatMap((r) => idsOf(r)))];
+    const ids = [...new Set(rows.flatMap((r) => [...idsOf(r), r.p1, ...(r.state.invited || [])]))];
     const { rows: people } = await pool.query('SELECT * FROM users WHERE id = ANY($1)', [ids]);
     const byId = Object.fromEntries(people.map((u) => [u.id, publicUser(u)]));
     return send(res, 200, {
       rooms: rows.map((r) => {
         const others = idsOf(r).filter((x) => x !== me.id).map((x) => byId[x]).filter(Boolean);
-        return { code: r.code, phase: r.state.phase, partner: others[0] || null, count: others.length + 1, others: others.slice(0, 3) };
+        const invitedMe = (r.state.invited || []).includes(me.id) && !idsOf(r).includes(me.id);
+        const host = byId[r.p1] || null;
+        const waitingFor = r.p1 === me.id ? (r.state.invited || []).map((x) => byId[x]).filter(Boolean)[0] || null : null;
+        return { code: r.code, phase: r.state.phase, partner: invitedMe ? host : (others[0] || waitingFor), count: others.length + 1, others: others.slice(0, 3),
+          invite: invitedMe ? { from: host, at: r.state.invitedAt || 0 } : null, pending: !!waitingFor && !others.length };
       }),
     });
   }
@@ -1007,11 +1024,24 @@ async function handleApi(req, res, url) {
       const { rows } = await pool.query('SELECT 1 FROM friendships WHERE user_a = $1 AND user_b = $2', [me.id, body.friendId]);
       if (!rows[0]) fail(403, 'You can only invite friends');
       p2 = body.friendId;
+      // Reuse the room these two already share, so both tapping "Play together" lands in the same place.
+      const { rows: open } = await pool.query(
+        `SELECT code FROM rooms WHERE ((p1 = $1 AND p2 = $2) OR (p1 = $2 AND p2 = $1))
+         AND coalesce(state->>'audience', 'couple') <> 'friends' AND created_at > now() - interval '7 days'
+         ORDER BY created_at DESC LIMIT 1`, [me.id, p2]);
+      if (open[0]) {
+        // Reopen the shared room. If I was the one invited, this counts as accepting; if I'm the host, re-send the invite.
+        await withRoom(open[0].code, me.id, (state, room) => {
+          if (isHost(room, me.id) && !idsOf(room).includes(p2)) { state.invited = [p2]; state.invitedAt = Date.now(); }
+        }, { join: true });
+        return send(res, 200, { code: open[0].code, reused: true });
+      }
     }
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
         const code = randomCode(6);
-        const st = newState(me.id, p2);
+        const st = newState(me.id, null);
+        if (p2) { st.invited = [p2]; st.invitedAt = Date.now(); }
         if (body.audience === 'friends') st.audience = 'friends';
         if (p2) { const cs = await coupleGet(me.id, p2); st.used = JSON.parse(JSON.stringify(cs.seen || {})); }
         await pool.query('INSERT INTO rooms (code, p1, p2, state) VALUES ($1, $2, $3, $4)',
@@ -1022,6 +1052,22 @@ async function handleApi(req, res, url) {
       }
     }
     fail(500, 'Could not create a room, try again');
+  }
+
+  if (parts[0] === 'api' && parts[1] === 'rooms' && parts[3] === 'decline' && method === 'POST') {
+    const code = parts[2].toUpperCase();
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows } = await client.query('SELECT * FROM rooms WHERE code = $1 FOR UPDATE', [code]);
+      if (rows[0]) {
+        const st = rows[0].state;
+        st.invited = (st.invited || []).filter((x) => x !== me.id);
+        await client.query('UPDATE rooms SET state = $2, version = version + 1 WHERE code = $1', [code, st]);
+      }
+      await client.query('COMMIT');
+    } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+    return send(res, 200, { ok: true });
   }
 
   if (pathname === '/api/rooms/join' && method === 'POST') {
@@ -1043,28 +1089,44 @@ async function handleApi(req, res, url) {
         'SELECT id, user_id, text, created_at FROM messages WHERE room_code = $1 AND id > $2 ORDER BY id DESC LIMIT 100',
         [code, since]);
       const messages = rows.reverse().map((m) => ({ id: Number(m.id), userId: m.user_id, text: m.text, at: m.created_at }));
-      return send(res, 200, { view: roomView(room, room.state, players, me.id, me.lang), messages });
+      const view = roomView(room, room.state, players, me.id, me.lang);
+      const inv = (room.state.invited || [])[0];
+      if (inv && room.p1 === me.id) {
+        const { rows: u } = await pool.query('SELECT name FROM users WHERE id = $1', [inv]);
+        if (u[0]) { view.inviting = u[0].name; view.invitingId = inv; }
+      }
+      return send(res, 200, { view, messages });
     }
 
     if (method === 'POST') {
       if (action === 'heat') {
         const body = await readJson(req);
-        await withRoom(code, me.id, (state) => setHeat(state, body));
+        await withRoom(code, me.id, (state, room, uid) => { hostOnly(room, uid); setHeat(state, body); });
         return send(res, 200, { ok: true });
       }
       if (action === 'sips') {
         const body = await readJson(req);
-        await withRoom(code, me.id, (state) => setSips(state, body));
+        await withRoom(code, me.id, (state, room, uid) => { hostOnly(room, uid); setSips(state, body); });
         return send(res, 200, { ok: true });
       }
       if (action === 'audience') {
         const body = await readJson(req);
-        await withRoom(code, me.id, (state) => setAudience(state, body));
+        await withRoom(code, me.id, (state, room, uid) => { hostOnly(room, uid); setAudience(state, body); });
         return send(res, 200, { ok: true });
       }
       if (action === 'mode') {
         const body = await readJson(req);
-        await withRoom(code, me.id, (state, room) => startMode(state, room, body));
+        await withRoom(code, me.id, (state, room, uid) => { hostOnly(room, uid); startMode(state, room, body); state.picks = {}; });
+        return send(res, 200, { ok: true });
+      }
+      if (action === 'pick') {
+        // Anyone can mark the games they'd like; the host sees their icon on those tiles and starts one.
+        const body = await readJson(req);
+        await withRoom(code, me.id, (state, room, uid) => {
+          if (body.mode !== null && !MODE_IDS.includes(body.mode)) fail(400, 'Unknown game');
+          state.picks = state.picks || {};
+          state.picks[uid] = state.picks[uid] === body.mode ? null : body.mode;
+        });
         return send(res, 200, { ok: true });
       }
       if (action === 'submit') {
