@@ -1789,6 +1789,7 @@ const UI = {
     saveProfileBody: 'You are playing as a guest. Create an account to keep your profile, friends and rooms on any phone.',
     guestOutTitle: 'Sign out of a guest profile?', guestOutBody: 'A guest profile is only saved on this device. If you sign out, you lose it and your rooms.',
     signOutAnyway: 'Sign out anyway', cancel: 'Cancel', photoBtn: 'Photo', emojiBtn: 'Emoji', changePhoto: 'Change photo',
+    lobbyBtn: 'Lobby', lobbyTitle: 'Back to the lobby?', lobbyBody: 'The game ends for both of you. You can pick another one in the lobby.', lobbyYes: 'Back to lobby', waitingYou: 'Waiting for you',
     cropTitle: 'Position your photo', cropHint: 'Drag to move. Use the slider to zoom.', games: 'Games', switchTitle: 'Switch game?', switchBody: 'Scores for this game will reset.', switchBtn: 'Switch game',
     findFriends: 'Find friends', searchUser: 'Search by username', orCode: 'Or add by friend code', noResults: 'No players found.',
     boxCouples: '💞 Couples', boxCouplesSub: '2 players', boxGroup: '🎉 Group', boxGroupSub: '2 to 8 players', boxDrinking: '🍺 Drinking', boxDrinkingSub: 'sips turn on', boxNaughty: '🔥 Naughty', boxNaughtySub: 'heat goes to max',
@@ -1845,6 +1846,7 @@ const UI = {
     saveProfileBody: 'Você está jogando como convidado. Crie uma conta para manter perfil, amigos e salas em qualquer celular.',
     guestOutTitle: 'Sair do perfil de convidado?', guestOutBody: 'Um perfil de convidado fica salvo só neste aparelho. Se sair, você perde ele e suas salas.',
     signOutAnyway: 'Sair mesmo assim', cancel: 'Cancelar', photoBtn: 'Foto', emojiBtn: 'Emoji', changePhoto: 'Trocar foto',
+    lobbyBtn: 'Lobby', lobbyTitle: 'Voltar ao lobby?', lobbyBody: 'O jogo termina para os dois. Vocês podem escolher outro no lobby.', lobbyYes: 'Voltar ao lobby', waitingYou: 'Esperando você',
     cropTitle: 'Posicione sua foto', cropHint: 'Arraste para mover. Use o controle para dar zoom.', games: 'Jogos', switchTitle: 'Trocar de jogo?', switchBody: 'A pontuação deste jogo será zerada.', switchBtn: 'Trocar de jogo',
     findFriends: 'Encontrar amigos', searchUser: 'Buscar por usuário', orCode: 'Ou adicione pelo código de amizade', noResults: 'Nenhum jogador encontrado.',
     boxCouples: '💞 Casal', boxCouplesSub: '2 jogadores', boxGroup: '🎉 Grupo', boxGroupSub: '2 a 8 jogadores', boxDrinking: '🍺 Bebida', boxDrinkingSub: 'liga os goles', boxNaughty: '🔥 Safado', boxNaughtySub: 'calor no máximo',
@@ -1907,6 +1909,12 @@ async function api(method, path, body) {
   return data;
 }
 function stopPolling() { clearInterval(S.timer); S.timer = null; S.code = null; }
+// poll every 1.5 s while the screen is visible; pause when the app is in the background
+function startRoomTimer() { clearInterval(S.timer); S.timer = document.hidden ? null : setInterval(poll, 1500); }
+document.addEventListener('visibilitychange', () => {
+  if (!S.code) return;
+  if (document.hidden) { clearInterval(S.timer); S.timer = null; } else { poll(); startRoomTimer(); }
+});
 function signOut(silent) {
   stopPolling(); localStorage.removeItem('cg_token'); localStorage.removeItem('cg_setup'); S.token = null; S.me = null; S.auth = null; S.draft = null;
   setHash(''); route();
@@ -2270,14 +2278,18 @@ function renderRoom(code) {
   stopPolling();
   S.code = code; S.view = null; S.msgs = []; S.lastMsgId = 0; S.seenMsgId = 0; S.sig = ''; S.barHtml = ''; S.lastCard = '';
   app.innerHTML = `<div id="roomBar"></div><div id="stage"></div>`;
-  poll(); S.timer = setInterval(poll, 1500);
+  S.photosIn = false; poll(); startRoomTimer();
 }
 async function poll() {
   if (!S.code) return;
   try {
-    const data = await api('GET', `/api/rooms/${S.code}?since=${S.lastMsgId}`);
+    const full = !S.photosIn;
+    const data = await api('GET', `/api/rooms/${S.code}?since=${S.lastMsgId}${full ? '' : '&lite=1'}`);
     if (!S.code) return;
+    S.photosIn = true;
     if (data.messages.length) { S.msgs.push(...data.messages); S.lastMsgId = data.messages[data.messages.length - 1].id; if (document.getElementById('chatList')) { S.seenMsgId = S.lastMsgId; renderChatList(); } }
+    // lite polls leave out photos; reuse the ones we already have
+    if (data.view.players && S.view) data.view.players.forEach((p) => { if (!p.photo && p.hasPhoto) { const old = S.view.players.find((q) => q.id === p.id); if (old && old.photo) p.photo = old.photo; } });
     S.view = data.view; renderBar(); renderStage();
   } catch (e) { const s = document.getElementById('stage'); if (s && !S.view) s.innerHTML = `<div class="card muted">${esc(e.message)}</div>`; }
 }
@@ -2288,7 +2300,7 @@ function renderBar() {
   const html = `
     <div class="top"><button class="ghost sm" data-act="home">← ${t('back')}</button>
       <div class="row">${bugBtn()}<button class="alt sm" data-act="openHistory" title="${t('lookBack')}">📜</button>
-      ${v.mode && v.isHost ? `<button class="alt sm" data-act="askLeave">🎮 ${t('games')}</button>` : ''}
+      ${v.mode ? `<button class="alt sm" data-act="askLobby">🏠 ${t('lobbyBtn')}</button>` : ''}
       <button class="alt sm" data-act="openChat">💬${n ? `<span class="badge">${n}</span>` : ''}</button></div></div>
     <div class="card players">
       ${v.players.map((p) => `<div class="pl" style="${nh && p.fingers === 0 ? 'opacity:.4' : ''}">${avatar(p, v.players.length > 2 ? 'sm' : '')}<div><b>${esc(p.name)}</b><span class="score">${nh ? '✋'.repeat(p.fingers) || '💀' : p.score + ' ★'}</span></div></div>`).join('')}
@@ -2313,8 +2325,18 @@ function renderStage(force) {
   if (v.phase === 'lobby') { el.innerHTML = lobbyHtml(v); return; }
   const changed = S.lastCard !== (v.card && v.card.id) + v.phase;
   S.lastCard = (v.card && v.card.id) + v.phase;
+  // keep what the player is typing when the screen redraws (e.g. when the partner submits)
+  const box = document.getElementById('writeIn');
+  const draft = !changed && box ? box.value : '';
+  const focused = !!box && document.activeElement === box;
   el.innerHTML = gameHtml(v);
   if (changed) { const g = el.querySelector('.gamecard'); if (g) g.classList.add('enter'); }
+  if (draft) { const nb = document.getElementById('writeIn'); if (nb) { nb.value = draft; if (focused) { nb.focus(); nb.setSelectionRange(draft.length, draft.length); } } }
+  // keep the 👍/👎 choice visible after a redraw
+  el.querySelectorAll('[data-act=vote]').forEach((b) => {
+    const mine = S.voted && S.voted[b.dataset.id];
+    if (mine !== undefined) { b.disabled = true; b.classList.toggle('on', +b.dataset.v === mine); }
+  });
 }
 const TAGS = { sweet: 'tagSweet', friends: 'tagFriends', spicy: 'tagSpicy' };
 function lobbyHtml(v) {
@@ -2556,8 +2578,8 @@ const handlers = {
   ttlPick(el) { roomAct('submit', { i: +el.dataset.i }); },
   submitWho() { roomAct('submit', { map: S.assign.map }); },
   async previewInvite() { try { await api('POST', `/api/rooms/${S.code}/invite`, {}); await poll(); } catch (e) { toast(e.message); } },
-  askLeave() { if (S.view.phase === 'over') return roomAct('mode', { mode: null }); confirmSheet(t('switchTitle'), t('switchBody'), [{ act: 'closeSheet', label: t('cancel'), cls: 'ghost' }, { act: 'leaveGame', label: t('switchBtn'), cls: '' }]); },
-  leaveGame() { closeSheet(); roomAct('mode', { mode: null }); },
+  askLobby() { if (S.view.phase === 'over') return roomAct('lobby'); confirmSheet(t('lobbyTitle'), t('lobbyBody'), [{ act: 'closeSheet', label: t('cancel'), cls: 'ghost' }, { act: 'leaveGame', label: t('lobbyYes'), cls: '' }]); },
+  leaveGame() { closeSheet(); roomAct('lobby'); },
   async addFriend() { try { const code = document.getElementById('fcode').value.trim(); const r = await api('POST', '/api/friends/request', { code }); document.getElementById('fcode').value = ''; toast(r.matched ? '🎉' : '✓'); loadHome(); } catch (e) { toast(e.message); } },
   async accept(el) { try { await api('POST', '/api/friends/accept', { fromId: el.dataset.id }); loadHome(); } catch (e) { toast(e.message); } },
   async decline(el) { try { await api('POST', '/api/friends/decline', { fromId: el.dataset.id }); loadHome(); } catch (e) { toast(e.message); } },
@@ -2569,7 +2591,7 @@ const handlers = {
   audience(el) { roomAct('audience', { audience: el.dataset.v }); },
   heat(el) { roomAct('heat', { heat: Number(el.dataset.v) }); },
   sips() { roomAct('sips', { sips: !S.view.sips }); },
-  async vote(el) { const v = +el.dataset.v; try { await api('POST', '/api/flag', { cardId: el.dataset.id, vote: v }); el.parentElement.querySelectorAll('button').forEach((b) => { b.disabled = true; b.classList.toggle('on', b === el); }); toast(t(v > 0 ? 'liked' : 'flagged')); } catch (e) { toast(e.message); } },
+  async vote(el) { const v = +el.dataset.v; try { await api('POST', '/api/flag', { cardId: el.dataset.id, vote: v }); S.voted = S.voted || {}; S.voted[el.dataset.id] = v; el.parentElement.querySelectorAll('button').forEach((b) => { b.disabled = true; b.classList.toggle('on', b === el); }); toast(t(v > 0 ? 'liked' : 'flagged')); } catch (e) { toast(e.message); } },
   ageYes() { localStorage.setItem('cg_18', '1'); route(); },
   ageNo() { app.innerHTML = `<div class="card center"><div style="font-size:44px">🔒</div><h2>${t('ageSorry')}</h2></div>`; },
   mode(el) { const g = S.meta.games.find((x) => x.id === el.dataset.v); if (g && g.minHeat && S.view && S.view.heat < g.minHeat) { S.pendingMode = el.dataset.v; return confirmSheet(t('spicyLock'), t('spicyNeeded'), [{ act: 'closeSheet', label: t('cancel'), cls: 'ghost' }, { act: 'confirmHeatMode', label: t('switchHeat'), cls: '' }]); }

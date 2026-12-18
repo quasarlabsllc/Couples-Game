@@ -1123,6 +1123,10 @@ async function handleApi(req, res, url) {
         [code, since]);
       const messages = rows.reverse().map((m) => ({ id: Number(m.id), userId: m.user_id, text: m.text, at: m.created_at }));
       const view = roomView(room, room.state, players, me.id, me.lang);
+      // Polls ask for lite=1: photos are sent once (full load) and kept by the client, so repeated polls stay small.
+      if (url.searchParams.get('lite') === '1') {
+        view.players = view.players.map(({ photo, ...rest }) => ({ ...rest, hasPhoto: !!photo }));
+      }
       const inv = (room.state.invited || [])[0];
       if (inv && room.p1 === me.id) {
         const { rows: u } = await pool.query('SELECT name FROM users WHERE id = $1', [inv]);
@@ -1145,6 +1149,11 @@ async function handleApi(req, res, url) {
       if (action === 'audience') {
         const body = await readJson(req);
         await withRoom(code, me.id, (state, room, uid) => { hostOnly(room, uid); setAudience(state, body); });
+        return send(res, 200, { ok: true });
+      }
+      if (action === 'lobby') {
+        // Either partner can send the room back to the lobby (the game ends for both).
+        await withRoom(code, me.id, (state, room) => { if (state.mode) resetToLobby(state); state.picks = {}; });
         return send(res, 200, { ok: true });
       }
       if (action === 'mode') {
