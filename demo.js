@@ -1,4 +1,4 @@
-// Runs server.js against an in-memory Postgres (pglite) so no database is needed for testing.
+// Runs game-server.js against an in-memory Postgres (pglite) so no database is needed for testing.
 const { PGlite } = require('@electric-sql/pglite');
 const db = new PGlite();
 let chain = Promise.resolve();
@@ -14,6 +14,6 @@ class Pool {
 }
 require.cache[require.resolve('pg')] = { id: 'pg', filename: 'pg', loaded: true, exports: { Pool } };
 process.env.DATABASE_URL = process.env.DATABASE_URL || 'mock';
-const { app } = require('./server.js');
+const { app } = require('./game-server.js');
 const PORT = process.env.PORT || 3000;
 require('http').createServer(app).listen(PORT, () => console.log('Demo server (in-memory database) on port ' + PORT));

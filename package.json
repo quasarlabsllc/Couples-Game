@@ -2,9 +2,9 @@
   "name": "couple-games",
   "version": "1.0.0",
   "description": "",
-  "main": "server.js",
+  "main": "api/index.js",
   "scripts": {
-    "start": "node server.js",
+    "start": "node game-server.js",
     "demo": "node demo.js",
     "test": "node t_api2.js"
   },

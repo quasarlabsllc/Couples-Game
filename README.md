@@ -17,4 +17,4 @@ Adult couples and party game. English + Brazilian Portuguese. Node server + Neon
 4. Deploy. Tables are created automatically on the first request.
 
 ## Files
-server.js (API + game logic), decks.js (games and shelves), prompts.json (all prompts), couple.js (streak, sparks, Our Place, keepsakes), schema.sql, public/index.html (the app), public/preview.html (offline demo with bots, built by build-preview.py), api/index.js + vercel.json (Vercel), demo.js + t_api2.js (tests with an in-memory database).
+game-server.js (API + game logic), decks.js (games and shelves), prompts.json (all prompts), couple.js (streak, sparks, Our Place, keepsakes), schema.sql, public/index.html (the app), public/preview.html (offline demo with bots, built by build-preview.py), api/index.js + vercel.json (Vercel), demo.js + t_api2.js (tests with an in-memory database).
