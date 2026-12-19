@@ -377,6 +377,8 @@ function submit(state, room, uid, body) {
   finishRound(state, room);
 }
 
+const roundLimit = (state) => { const r = state.mode && GAMES[state.mode] && GAMES[state.mode].rounds; return r ? r[state.sips || state.heat === 2 ? 1 : 0] : null; };
+
 function finishRound(state, room) {
   const card = CARD_INDEX[state.card.id];
   const ids = idsOf(room);
@@ -445,7 +447,7 @@ function finishRound(state, room) {
     if (alive.length <= 1) { over = true; state.winner = alive[0] || null; }
   }
   state.ended = null;
-  const limit = GAMES[state.mode] && GAMES[state.mode].rounds;
+  const limit = roundLimit(state);
   if (!over && limit && state.played >= limit) {
     over = true; state.ended = 'limit';
     const best = Math.max(...ids.map((id) => state.scores[id] ?? 0));
@@ -465,7 +467,7 @@ function drawCard(state, room) {
   if (!state.mode) fail(400, 'Pick a game first');
   let pool = DECKS[state.mode].filter((c) => allowed(c, state));
   if (state.mode === 'deep') {
-    const lvl = Math.min(3, 1 + Math.floor(state.played / 5));
+    const lvl = Math.min(3, 1 + Math.floor((state.played * 3) / (roundLimit(state) || 15)));
     pool = pool.filter((c) => c.lvl === lvl);
   }
   const candidates = pool.map((c) => c.id);
@@ -692,7 +694,7 @@ function roomView(room, state, players, uid, lang) {
     mode: state.mode,
     game: g ? { id: state.mode, icon: g.icon, color: g.color, name: g.name[lang] } : null,
     played: state.played,
-    rounds: g ? (g.rounds || null) : null,
+    rounds: roundLimit(state),
     ended: state.ended || null,
     counts,
     audience: state.audience,
