@@ -637,7 +637,11 @@ function renderRound(r, lang, players, sips) {
   if (sips) {
     if (card.type === 'nhie') rows.forEach((x) => { x.drink = !!x.yes; });
     else if (card.type === 'mlt' && top) rows.forEach((x) => { x.drink = top.includes(x.name); });
-    else if (card.mode === 'wyr' && tally && tally.length === 2 && tally[0].count !== tally[1].count) {
+    else if (card.mode === 'wyr' && players.length === 2) {
+      // two players: agree and you both drink, disagree and nobody does
+      const [a, b] = players.map((p) => r.answers[p.id]);
+      rows.forEach((x) => { x.drink = !!a && !!b && a.i === b.i; });
+    } else if (card.mode === 'wyr' && tally && tally.length === 2 && tally[0].count !== tally[1].count) {
       const minority = tally[0].count < tally[1].count ? 0 : 1;
       rows.forEach((x, i) => { const a = r.answers[players[i].id]; x.drink = !!a && a.i === minority; });
     } else if (card.type === 'spotlight') rows.forEach((x) => { x.drink = x.role === 'guesser' && !x.point; });
@@ -1189,8 +1193,10 @@ async function handleApi(req, res, url) {
       if (action === 'submit') {
         const body = await readJson(req);
         const r = await withRoom(code, me.id, (state, room, uid) => { submit(state, room, uid, body);
-          return { done: state.phase === 'reveal' || state.phase === 'over', ids: idsOf(room), used: state.used }; });
-        if (r.done && r.ids.length === 2) await coupleUpdate(r.ids[0], r.ids[1], (cs) => C.addRound(cs, r.used)).catch(() => {});
+          return { done: state.phase === 'reveal' || state.phase === 'over', ids: idsOf(room), used: state.used, p1: room.p1, p2: room.p2 }; });
+        // sparks go to the couple (host + invited partner), even if a stray third account is in the room
+        const pair = r.p1 && r.p2 && r.ids.includes(r.p1) && r.ids.includes(r.p2) ? [r.p1, r.p2] : r.ids.length === 2 ? r.ids : null;
+        if (r.done && pair) await coupleUpdate(pair[0], pair[1], (cs) => C.addRound(cs, r.used)).catch((e) => console.error('sparks award failed', e && e.message));
         return send(res, 200, { ok: true });
       }
       if (action === 'next') {

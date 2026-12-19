@@ -247,7 +247,7 @@ const UI = {
     whoHint: 'Who wrote what? Match each answer to a player.', whoSubmit: 'Lock in my guesses', whoRight: '{n} right', whoWrote: 'Written by', level: 'Level {n}', lvl1: 'Warm up', lvl2: 'Connect', lvl3: 'Go deep', whoAnon: 'Answer {n}',
     needs2: 'Needs exactly 2', upTo: 'Up to {n} players', players2: '{a}-{b} players',
     yourTurn: '🎯 Your turn! Pick your answer.', theirTurn: "It's {name}'s turn.", othersGuessing: 'Everyone else is guessing what you picked…', spotPicked: 'Picked',
-    ruleWyr: '🍺 Minority drinks. Even split: nobody drinks.', ruleMlt: '🍺 Most votes drinks.', ruleNhie: '🍺 Own up and drink.', ruleGuess: '🍺 Wrong guess: drink.',
+    ruleWyr: '🍺 Minority drinks. Even split: nobody drinks.', ruleWyr2: '🍺 You both picked the same? You both drink.', ruleMlt: '🍺 Most votes drinks.', ruleNhie: '🍺 Own up and drink.', ruleGuess: '🍺 Wrong guess: drink.',
     guessWaitHint: 'Guess what {name} picked.', guessWriteWho: 'Guess what {name} wrote.', withN: '{n} players',
   },
   pt: {
@@ -305,7 +305,7 @@ const UI = {
     whoHint: 'Quem escreveu o quê? Ligue cada resposta a um jogador.', whoSubmit: 'Confirmar palpites', whoRight: '{n} certos', whoWrote: 'Escrito por', level: 'Nível {n}', lvl1: 'Aquecimento', lvl2: 'Conexão', lvl3: 'Mais fundo', whoAnon: 'Resposta {n}',
     needs2: 'Precisa de 2', upTo: 'Até {n} jogadores', players2: '{a}-{b} jogadores',
     yourTurn: '🎯 Sua vez! Escolha sua resposta.', theirTurn: 'Vez de {name}!', othersGuessing: 'Os outros estão adivinhando o que você escolheu…', spotPicked: 'Escolheu',
-    ruleWyr: '🍺 Quem está em minoria bebe. Empate: ninguém bebe.', ruleMlt: '🍺 Quem teve mais votos bebe.', ruleNhie: '🍺 Confessou, bebe.', ruleGuess: '🍺 Errou o palpite: bebe.',
+    ruleWyr: '🍺 Quem está em minoria bebe. Empate: ninguém bebe.', ruleWyr2: '🍺 Escolheram a mesma? Os dois bebem.', ruleMlt: '🍺 Quem teve mais votos bebe.', ruleNhie: '🍺 Confessou, bebe.', ruleGuess: '🍺 Errou o palpite: bebe.',
     guessWaitHint: 'Adivinhe o que {name} escolheu.', guessWriteWho: 'Adivinhe o que {name} escreveu.', withN: '{n} jogadores',
   },
 };
@@ -827,7 +827,7 @@ function gameHtml(v) {
   const waitFor = () => `<div class="waiting"><span class="dot"></span><span>${t('sent')}. ${t('waitingMany', { names: nameList(v.waitingOn) })}</span></div>`;
   const tname = v.target ? v.target.name : v.partnerName;
   const spotName = v.spot ? v.spot.name : '';
-  const ruleKey = v.sips && { wyr: 'ruleWyr', mlt: 'ruleMlt', nhie: 'ruleNhie', guess: 'ruleGuess', spill: 'ruleSpill', ttl: 'ruleTtl', meld: 'ruleMeld', funny: 'ruleFunny' }[v.mode];
+  const ruleKey = v.sips && { wyr: v.players.length === 2 ? 'ruleWyr2' : 'ruleWyr', mlt: 'ruleMlt', nhie: 'ruleNhie', guess: 'ruleGuess', spill: 'ruleSpill', ttl: 'ruleTtl', meld: 'ruleMeld', funny: 'ruleFunny' }[v.mode];
   const rule = ruleKey ? `<div class="rule">${t(ruleKey)}</div>` : '';
   const scale = (marks) => `<div class="scale"><div class="ends"><span>◀ ${esc(c.ends[0])}</span><span>${esc(c.ends[1])} ▶</span></div><div class="track">${marks.map((m) => `<span class="mk ${m.t ? 't' : ''}" style="left:${(m.n - 1) / 9 * 92 + 4}%">${m.label}</span>`).join('')}</div></div>`;
   if (c.type === 'meld' && v.phase === 'answer') {
