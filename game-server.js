@@ -1034,7 +1034,8 @@ async function handleApi(req, res, url) {
 
   if (pathname === '/api/rooms' && method === 'GET') {
     const { rows } = await pool.query(
-      `SELECT code, p1, p2, state FROM rooms WHERE p1 = $1 OR state->'players' @> to_jsonb($1::text) OR state->'invited' @> to_jsonb($1::text)
+      `SELECT code, p1, p2, state FROM rooms WHERE (p1 = $1 OR state->'players' @> to_jsonb($1::text) OR state->'invited' @> to_jsonb($1::text))
+       AND (created_at > now() - interval '3 days' OR state->>'phase' <> 'lobby')
        ORDER BY created_at DESC LIMIT 30`, [me.id]);
     const ids = [...new Set(rows.flatMap((r) => [...idsOf(r), r.p1, ...(r.state.invited || [])]))];
     const { rows: people } = await pool.query('SELECT * FROM users WHERE id = ANY($1)', [ids]);
