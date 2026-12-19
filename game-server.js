@@ -377,6 +377,7 @@ function submit(state, room, uid, body) {
   finishRound(state, room);
 }
 
+const COOP = ['pick', 'mlt', 'write', 'pick_write', 'nhie']; // games where you score together, so no winner
 const roundLimit = (state) => { const r = state.mode && GAMES[state.mode] && GAMES[state.mode].rounds; return r ? r[state.sips || state.heat === 2 ? 1 : 0] : null; };
 
 function finishRound(state, room) {
@@ -427,6 +428,16 @@ function finishRound(state, room) {
       if (uid === state.spot) continue;
       if (state.guesses[uid] && actual && state.guesses[uid].i === actual.i) points[uid] = 1;
     }
+  } else if (card.type === 'pick' || card.type === 'mlt') {
+    // together games: a star for each player whose pick matches someone else's
+    const key = card.type === 'pick' ? 'i' : 'u';
+    for (const uid of ids) {
+      const mine = state.answers[uid];
+      if (mine && mine[key] !== undefined && ids.some((o) => o !== uid && state.answers[o] && state.answers[o][key] === mine[key])) points[uid] = 1;
+    }
+  } else if (card.type === 'write' || card.type === 'pick_write' || card.type === 'nhie') {
+    // sharing games: a star for every answer given
+    for (const uid of ids) if (state.answers[uid]) points[uid] = 1;
   } else if (isGuessType(card.type)) {
     for (const uid of ids) {
       const target = ringTarget(ids, uid);
@@ -452,7 +463,7 @@ function finishRound(state, room) {
     over = true; state.ended = 'limit';
     const best = Math.max(...ids.map((id) => state.scores[id] ?? 0));
     const top = ids.filter((id) => (state.scores[id] ?? 0) === best);
-    state.winner = best > 0 && top.length === 1 ? top[0] : null;
+    state.winner = !COOP.includes(card.type) && best > 0 && top.length === 1 ? top[0] : null;
   }
   state.lastRound = { spot: state.spot || null, target: state.target || null, order: card.type === 'funny' ? anonOrder(state, room) : null, cardId: card.id, answers: { ...state.answers }, guesses: { ...state.guesses }, points, fingers: card.type === 'nhie' ? { ...state.fingers } : null };
   state.history.push(state.lastRound);
@@ -700,6 +711,7 @@ function roomView(room, state, players, uid, lang) {
     played: state.played,
     rounds: roundLimit(state),
     ended: state.ended || null,
+    coop: !!(state.mode && COOP.includes(GAMES[state.mode].type)),
     counts,
     audience: state.audience,
     heat: state.heat || 0,

@@ -898,7 +898,7 @@ function gameHtml(v) {
       ${c.type === 'whosaid' ? `<div class="hint">✅ ${t('whoRight', { n: r.right })}</div>` : ''}
       ${!['spotlight', 'hotseat', 'ttl', 'meld', 'funny'].includes(c.type) && r.guess != null ? `<div class="hint">${t('guessAbout', { name: esc(r.about) })}: ${esc(r.guess)} ${r.point ? '✅ ' + t('youGot') : ''}</div>` : ''}</div></div>`; }).join('') + `</div>` + extra;
     if (v.phase === 'over') {
-      body += `<div class="win">${v.winner ? t('winnerIs', { name: esc(v.winner.name) }) : v.ended === 'limit' ? t(v.players.some((p) => p.score > 0) ? 'tieDone' : 'gameDone') : t('noWinner')}</div>
+      body += `<div class="win">${v.winner ? t('winnerIs', { name: esc(v.winner.name) }) : v.ended === 'limit' ? t(!v.coop && v.players.some((p) => p.score > 0) ? 'tieDone' : 'gameDone') : t('noWinner')}</div>
         <button class="wide" style="margin-top:14px;background:#fff;color:#2a1a4a" data-act="mode" data-v="${esc(v.mode)}">${t('playAgain')}</button>`;
     } else {
       body += `<div class="row" style="margin-top:16px">${v.players.length === 2 ? `<button class="alt" style="background:#ffffff26;color:#fff" data-act="keepRound">${t('keepIt')}</button>` : ''}<button class="grow" style="background:#fff;color:#2a1a4a" data-act="next">${t('next')} →</button></div>`;
