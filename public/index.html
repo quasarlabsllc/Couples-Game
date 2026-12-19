@@ -587,7 +587,8 @@ function openReport() {
     <div class="row wrap" id="repKinds" style="margin-bottom:10px">${kinds.map(([k, l]) => `<button class="chip btn ${S.repKind === k ? 'on' : ''}" data-act="repKind" data-v="${k}">${t(l)}</button>`).join('')}</div>
     <textarea id="repText" maxlength="2000" rows="5" placeholder="${t('bugPlace')}"></textarea>
     <div class="row" style="margin-top:12px"><button class="grow" data-act="sendReport">${t('bugSend')}</button></div>
-    ${S.me && S.me.admin ? `<button class="ghost sm" style="margin-top:10px" data-act="openInbox">📥 ${t('inbox')}</button>` : ''}`);
+    ${S.me && S.me.admin ? `<button class="ghost sm" style="margin-top:10px" data-act="openInbox">📥 ${t('inbox')}</button>
+      <div class="card" style="margin-top:10px"><b>🧪 Test bots</b><p class="muted" style="font-size:12px;margin:4px 0 8px">Fudge and Biscuit become your friends, Mochi sends you a request. In a Friends room tap 🤖+ to add two bots (tap again for the third). Only you can see them.</p><div class="row"><button class="alt sm" data-act="botsAdd">Add test bots</button><button class="ghost sm" data-act="botsRemove">Remove all bots</button></div></div>` : ''}`);
 }
 async function sendReport() {
   const box = document.getElementById('repText'); const text = box ? box.value.trim() : '';
@@ -804,7 +805,7 @@ function renderBar() {
   const nh = v.mode === 'nhie';
   const html = `
     <div class="top"><button class="ghost sm" data-act="home">← ${t('back')}</button>
-      <div class="row">${muteBtn()}${bugBtn()}<button class="alt sm" data-act="openHistory" title="${t('lookBack')}">📜</button>
+      <div class="row">${S.me && S.me.admin && v.audience === 'friends' ? '<button class="alt sm" data-act="botsRoom" title="Add test bots">🤖+</button>' : ''}${muteBtn()}${bugBtn()}<button class="alt sm" data-act="openHistory" title="${t('lookBack')}">📜</button>
       ${v.mode ? `<button class="alt sm" data-act="askLobby">🏠 ${t('lobbyBtn')}</button>` : ''}
       <button class="alt sm" data-act="openChat">💬${n ? `<span class="badge">${n}</span>` : ''}</button></div></div>
     <div class="card players">
@@ -1145,6 +1146,9 @@ const handlers = {
   next() { roomAct('next'); },
   pick(el) { roomAct('pick', { mode: el.dataset.v }); },
   async acceptInvite(el) { try { const r = await api('POST', '/api/rooms/join', { code: el.dataset.code }); location.hash = '#/room/' + r.code; } catch (e) { toast(e.message); } },
+  async botsAdd() { try { const r = await api('POST', '/api/dev/bots', { action: 'add' }); toast('🤖 ' + r.bots.join(', ')); loadHome(); } catch (e) { toast(e.message); } },
+  async botsRemove() { if (!confirm('Delete all test bots? Rooms they were in may get stuck.')) return; try { const r = await api('POST', '/api/dev/bots', { action: 'remove' }); toast('Removed ' + r.removed); loadHome(); } catch (e) { toast(e.message); } },
+  async botsRoom() { try { const r = await api('POST', '/api/dev/bots', { action: 'room', code: S.code }); toast('🤖 +' + r.added); await poll(); } catch (e) { toast(e.message); } },
   async hideRoom(el) { try { await api('POST', '/api/rooms/' + el.dataset.code + '/hide'); const b = document.getElementById('rooms'); if (b) b.dataset.h = ''; loadHome(); } catch (e) { toast(e.message); } },
   async declineInvite(el) { try { await api('POST', '/api/rooms/' + el.dataset.code + '/decline'); const b = document.getElementById('invites'); if (b) b.dataset.h = ''; loadHome(); } catch (e) { toast(e.message); } },
   async resendInvite() { const p = S.view && S.view.invitingId; if (!p) return; try { await api('POST', '/api/rooms', { friendId: p }); toast('💌'); } catch (e) { toast(e.message); } },

@@ -826,6 +826,76 @@ async function acceptFriend(toId, fromId) {
     [toId, fromId]);
 }
 
+/* ---------- test bots (admins only) ---------- */
+// Fake players for testing the friends game alone. Only accounts listed in ADMIN_USERNAMES can create them,
+// they are friends of that admin only, and nobody else can find or add them.
+const BOT_SPECS = [
+  { name: 'Fudge 🤖', avatar: '🐶', color: COLORS[2] },
+  { name: 'Biscuit 🤖', avatar: '🐕', color: COLORS[3] },
+  { name: 'Mochi 🤖', avatar: '🐰', color: COLORS[4] },
+];
+const BOT_WORDS = ['pizza', 'the beach', 'a quiet night in', 'probably me', 'honestly? tacos', 'a long road trip', 'a very loud karaoke night'];
+const BOT_CHAT = ['beep boop 🤖 hello!', 'I vote pizza 🍕', 'haha good one', 'wait what 😂', 'ok ok I am ready', 'this is a test message 🧪'];
+const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
+
+function botBody(card, state, room, uid) {
+  const ids = idsOf(room), type = card.type, answering = state.phase === 'answer';
+  const n = card.en.options ? card.en.options.length : 0;
+  if (type === 'meld') return answering ? { t: pickOne(BOT_WORDS).slice(0, 40) } : { n: 1 + Math.floor(Math.random() * 10) };
+  if (type === 'funny') {
+    if (answering) return { t: pickOne(BOT_WORDS) };
+    const order = anonOrder(state, room);
+    return { k: pickOne(order.map((id, k) => k).filter((k) => order[k] !== uid)) };
+  }
+  if (type === 'ttl') return answering ? { s: ['I once met a famous person', 'I can juggle', 'I have been to 12 countries'], lie: Math.floor(Math.random() * 3) } : { i: Math.floor(Math.random() * 3) };
+  if (type === 'hotseat') return Math.random() < 0.3 ? { skip: true } : { t: 'honestly, ' + pickOne(BOT_WORDS) };
+  if (type === 'whosaid') {
+    if (answering) return { t: pickOne(BOT_WORDS) };
+    const order = anonOrder(state, room), map = {};
+    order.forEach((id, k) => { if (id !== uid) map[k] = pickOne(ids.filter((x) => x !== uid)); });
+    return { map };
+  }
+  if (type === 'pick' || type === 'pick_guess' || type === 'spotlight' || type === 'pick_write') return { i: Math.floor(Math.random() * n) };
+  if (type === 'yesno' || type === 'nhie') return { v: Math.random() < 0.5 ? 'yes' : 'no' };
+  if (type === 'mlt') return { u: pickOne(ids) };
+  return { t: pickOne(BOT_WORDS) };
+}
+
+// Lets every bot in the room make whatever move is waiting for it (they answer right after a card is drawn).
+async function runBots(code) {
+  for (let pass = 0; pass < 12; pass++) {
+    const { rows } = await pool.query('SELECT p1, p2, state FROM rooms WHERE code = $1', [code]);
+    if (!rows[0]) return;
+    const room = rows[0], st = room.state;
+    if (st.phase !== 'answer' && st.phase !== 'guess') return;
+    const { rows: b } = await pool.query('SELECT id FROM users WHERE is_bot AND id = ANY($1)', [idsOf(room)]);
+    const bots = new Set(b.map((x) => x.id));
+    if (!bots.size) return;
+    const bucket = st.phase === 'answer' ? st.answers : st.guesses;
+    const todo = neededIds(st, room).filter((id) => bots.has(id) && !bucket[id]);
+    if (!todo.length) return;
+    for (const uid of todo) {
+      try { await withRoom(code, uid, (state, rm) => { if (state.phase === st.phase) submit(state, rm, uid, botBody(CARD_INDEX[state.card.id], state, rm, uid)); }); }
+      catch (e) { console.error('bot move failed', e && e.message); }
+    }
+  }
+}
+
+async function ensureBots() {
+  const out = [];
+  for (const spec of BOT_SPECS) {
+    let { rows } = await pool.query('SELECT * FROM users WHERE is_bot AND name = $1', [spec.name]);
+    for (let attempt = 0; !rows[0] && attempt < 5; attempt++) {
+      try {
+        rows = (await pool.query('INSERT INTO users (token, name, avatar, color, lang, friend_code, is_bot) VALUES ($1, $2, $3, $4, $5, $6, true) RETURNING *',
+          [crypto.randomBytes(32).toString('hex'), spec.name, spec.avatar, spec.color, 'en', randomCode(6)])).rows;
+      } catch (err) { if (err.code !== '23505') throw err; }
+    }
+    out.push(rows[0]);
+  }
+  return out;
+}
+
 async function handleApi(req, res, url) {
   const { pathname } = url;
   const method = req.method;
@@ -991,6 +1061,7 @@ async function handleApi(req, res, url) {
     if (!rows[0]) fail(404, 'No player found');
     const target = rows[0];
     if (target.id === me.id) fail(400, 'That is your own code');
+    if (target.is_bot && !isAdmin(me)) fail(404, 'No player found');
     const { rows: already } = await pool.query('SELECT 1 FROM friendships WHERE user_a = $1 AND user_b = $2', [me.id, target.id]);
     if (already[0]) fail(409, 'You are already friends');
     const { rows: reverse } = await pool.query(
@@ -1002,6 +1073,7 @@ async function handleApi(req, res, url) {
     await pool.query(
       `INSERT INTO friend_requests (from_id, to_id, status) VALUES ($1, $2, 'pending')
        ON CONFLICT (from_id, to_id) DO UPDATE SET status = 'pending', created_at = now()`, [me.id, target.id]);
+    if (target.is_bot) await acceptFriend(target.id, me.id); // test bots accept straight away
     return send(res, 200, { ok: true });
   }
 
@@ -1092,6 +1164,42 @@ async function handleApi(req, res, url) {
     });
     const { rows: ppl } = await pool.query('SELECT id, name FROM users WHERE id = ANY($1)', [[me.id, other]]);
     return send(res, 200, { couple: C.view(cs, me.id, other, day, me.lang, pool_, key, Object.fromEntries(ppl.map((p) => [p.id, p.name]))) });
+  }
+
+  if (pathname === '/api/dev/bots' && method === 'POST') {
+    if (!isAdmin(me)) fail(403, 'Not allowed');
+    const body = await readJson(req);
+    if (body.action === 'add') {
+      const bots = await ensureBots();
+      const [fudge, biscuit, mochi] = bots;
+      for (const b of [fudge, biscuit]) await pool.query('INSERT INTO friendships (user_a, user_b) VALUES ($1, $2), ($2, $1) ON CONFLICT DO NOTHING', [me.id, b.id]);
+      // Mochi is not a friend yet: she sends you a request, so you can test the accept screen
+      const { rows: already } = await pool.query('SELECT 1 FROM friendships WHERE user_a = $1 AND user_b = $2', [me.id, mochi.id]);
+      if (!already[0]) await pool.query("INSERT INTO friend_requests (from_id, to_id, status) VALUES ($1, $2, 'pending') ON CONFLICT (from_id, to_id) DO UPDATE SET status = 'pending', created_at = now()", [mochi.id, me.id]);
+      return send(res, 200, { ok: true, bots: bots.map((b) => b.name) });
+    }
+    if (body.action === 'room') {
+      const code = String(body.code || '').toUpperCase();
+      const { rows: mine } = await pool.query('SELECT u.* FROM friendships f JOIN users u ON u.id = f.user_b WHERE f.user_a = $1 AND u.is_bot ORDER BY u.name', [me.id]);
+      if (!mine.length) fail(409, 'Add the test bots first');
+      let added = 0;
+      await withRoom(code, me.id, (state, room) => {
+        if (state.audience !== 'friends') fail(409, 'Bots only join Friends rooms. Switch this room to Friends first.');
+        if (state.phase !== 'lobby' && state.phase !== 'reveal' && state.phase !== 'over') fail(409, 'Wait for the round to end');
+        for (const b of mine) {
+          if (added >= 2) break; // two at a time, so a 2-person test can reach 4 players (Guess the Answer's limit) before going to 5
+          if (idsOf(room).includes(b.id) || idsOf(room).length >= MAX_PLAYERS) continue;
+          state.players = [...idsOf(room), b.id]; state.scores[b.id] = 0; if (state.mode === 'nhie') state.fingers[b.id] = FINGERS; added++;
+        }
+        if (!room.p2) room.p2 = state.players[1] || null;
+      });
+      return send(res, 200, { ok: true, added });
+    }
+    if (body.action === 'remove') {
+      const { rowCount } = await pool.query('DELETE FROM users WHERE is_bot');
+      return send(res, 200, { ok: true, removed: rowCount });
+    }
+    fail(400, 'Unknown action');
   }
 
   if (pathname === '/api/rooms' && method === 'GET') {
@@ -1230,6 +1338,7 @@ async function handleApi(req, res, url) {
       if (action === 'mode') {
         const body = await readJson(req);
         await withRoom(code, me.id, (state, room, uid) => { hostOnly(room, uid); startMode(state, room, body); state.picks = {}; });
+        await runBots(code);
         return send(res, 200, { ok: true });
       }
       if (action === 'pick') {
@@ -1249,6 +1358,7 @@ async function handleApi(req, res, url) {
         // sparks go to the couple (host + invited partner), even if a stray third account is in the room
         const pair = r.p1 && r.p2 && r.ids.includes(r.p1) && r.ids.includes(r.p2) ? [r.p1, r.p2] : r.ids.length === 2 ? r.ids : null;
         if (r.done && pair) await coupleUpdate(pair[0], pair[1], (cs) => C.addRound(cs, r.used)).catch((e) => console.error('sparks award failed', e && e.message));
+        await runBots(code);
         return send(res, 200, { ok: true });
       }
       if (action === 'hide') {
@@ -1258,6 +1368,7 @@ async function handleApi(req, res, url) {
       }
       if (action === 'next') {
         await withRoom(code, me.id, (state, room) => nextCard(state, room));
+        await runBots(code);
         return send(res, 200, { ok: true });
       }
       if (action === 'chat') {
@@ -1266,6 +1377,8 @@ async function handleApi(req, res, url) {
         if (!text) fail(400, 'Write a message first');
         await loadRoom(code, me.id);
         await pool.query('INSERT INTO messages (room_code, user_id, text) VALUES ($1, $2, $3)', [code, me.id, text]);
+        const { rows: chatBots } = await pool.query('SELECT id FROM users WHERE is_bot AND id = ANY($1)', [idsOf(await loadRoom(code, me.id))]);
+        if (chatBots.length) await pool.query('INSERT INTO messages (room_code, user_id, text) VALUES ($1, $2, $3)', [code, pickOne(chatBots).id, pickOne(BOT_CHAT)]);
         return send(res, 200, { ok: true });
       }
     }
