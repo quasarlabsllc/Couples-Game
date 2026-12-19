@@ -578,11 +578,27 @@ function whoTokens(text, players, spotId) {
   return text.replace(/\{A\}/g, mk(A, 'a')).replace(/\{B\}/g, mk(B, 'b'));
 }
 
+// Prompts about one person ("What would I do...", "How do you handle stress?") name that person right after
+// the first I/my/you/your, so it is clear who it means for both players and after translation.
+const SELF_RE = { en: /(?<![\p{L}’'])(I|me|my|mine|myself|you|your|yours|yourself)(?:[’'](?:m|ve|d|ll|re|s))?(?![\p{L}’'])/giu,
+  pt: /(?<![\p{L}])(eu|me|mim|comigo|meu|meus|minha|minhas|você|voce|seu|seus|sua|suas|te|ti|contigo)(?![\p{L}])/giu };
+const SELF_TYPES = ['spotlight', 'hotseat', 'ttl'];
+function nameSelf(text, lang, type) {
+  if (typeof text !== 'string' || !SELF_TYPES.includes(type) || /\{[AB]\}/.test(text)) return text;
+  const re = SELF_RE[lang] || SELF_RE.en; re.lastIndex = 0; let m;
+  while ((m = re.exec(text))) {
+    const before = text.slice(0, m.index);
+    const inQuote = (before.match(/“/g) || []).length > (before.match(/”/g) || []).length || (before.match(/"/g) || []).length % 2 === 1;
+    if (!inQuote) { const end = m.index + m[0].length; return text.slice(0, end) + ' ({A})' + text.slice(end); }
+  }
+  return text;
+}
+
 function cardView(cardId, lang, players, uid, spotId) {
   const card = CARD_INDEX[cardId];
   return {
     id: card.id, mode: card.mode, type: card.type, naughty: !!card.naughty, heat: card.heat, lvl: card.lvl || null,
-    text: whoTokens(card[lang].text, players, spotId), ends: card[lang].ends ? card[lang].ends.map((e) => whoTokens(e, players, spotId)) : null, choices: choicesFor(card, lang, players, uid),
+    text: whoTokens(nameSelf(card[lang].text, lang, card.type), players, spotId), ends: card[lang].ends ? card[lang].ends.map((e) => whoTokens(e, players, spotId)) : null, choices: choicesFor(card, lang, players, uid),
   };
 }
 
@@ -679,7 +695,7 @@ function renderRound(r, lang, players, sips) {
     else if (card.type === 'funny') rows.forEach((x) => { x.drink = !x.votes; });
   }
   const ttlA = card.type === 'ttl' ? r.answers[spot] : null;
-  return { cardId: card.id, mode: card.mode, type: card.type, text: whoTokens(card[lang].text, players, r.spot), rows, tally, top, spot: spot || null, ttl: ttlA ? { statements: ttlA.s, lie: ttlA.lie } : null, meld };
+  return { cardId: card.id, mode: card.mode, type: card.type, text: whoTokens(nameSelf(card[lang].text, lang, card.type), players, r.spot), rows, tally, top, spot: spot || null, ttl: ttlA ? { statements: ttlA.s, lie: ttlA.lie } : null, meld };
 }
 
 function roomView(room, state, players, uid, lang) {
