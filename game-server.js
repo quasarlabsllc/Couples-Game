@@ -444,6 +444,14 @@ function finishRound(state, room) {
     const alive = ids.filter((id) => (state.fingers[id] ?? 0) > 0);
     if (alive.length <= 1) { over = true; state.winner = alive[0] || null; }
   }
+  state.ended = null;
+  const limit = GAMES[state.mode] && GAMES[state.mode].rounds;
+  if (!over && limit && state.played >= limit) {
+    over = true; state.ended = 'limit';
+    const best = Math.max(...ids.map((id) => state.scores[id] ?? 0));
+    const top = ids.filter((id) => (state.scores[id] ?? 0) === best);
+    state.winner = best > 0 && top.length === 1 ? top[0] : null;
+  }
   state.lastRound = { spot: state.spot || null, target: state.target || null, order: card.type === 'funny' ? anonOrder(state, room) : null, cardId: card.id, answers: { ...state.answers }, guesses: { ...state.guesses }, points, fingers: card.type === 'nhie' ? { ...state.fingers } : null };
   state.history.push(state.lastRound);
   if (state.history.length > 200) state.history.shift();
@@ -485,7 +493,7 @@ function drawCard(state, room) {
 }
 
 function resetToLobby(state) {
-  state.mode = null; state.phase = 'lobby'; state.card = null; state.answers = {}; state.guesses = {}; state.played = 0; state.winner = null; state.fingers = {};
+  state.mode = null; state.phase = 'lobby'; state.card = null; state.answers = {}; state.guesses = {}; state.played = 0; state.winner = null; state.ended = null; state.fingers = {};
 }
 
 function startMode(state, room, body) {
@@ -500,6 +508,7 @@ function startMode(state, room, body) {
   state.mode = body.mode;
   state.played = 0;
   state.winner = null;
+  state.ended = null;
   state.scores = Object.fromEntries(ids.map((id) => [id, 0]));
   state.fingers = body.mode === 'nhie' ? Object.fromEntries(ids.map((id) => [id, FINGERS])) : {};
   drawCard(state, room);
@@ -683,6 +692,8 @@ function roomView(room, state, players, uid, lang) {
     mode: state.mode,
     game: g ? { id: state.mode, icon: g.icon, color: g.color, name: g.name[lang] } : null,
     played: state.played,
+    rounds: g ? (g.rounds || null) : null,
+    ended: state.ended || null,
     counts,
     audience: state.audience,
     heat: state.heat || 0,

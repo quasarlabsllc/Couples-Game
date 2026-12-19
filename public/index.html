@@ -220,7 +220,7 @@ const UI = {
     hostPicks: '{name} picks the game. Tap the ones you want and {name} will see them.', youPick: 'You pick the game. {name}\'s picks show their icon.', hostOnlyHeat: '{name} sets the heat',
     picked: 'Picked', onlyHost: 'Only {name} can change the game', newInvite: '💌 {name} invited you to play!',
     waitingMany: 'Waiting for {names}…', sitOut: "You're out. Watch the others finish!",
-    winnerIs: '🏆 {name} wins!', noWinner: 'Everyone ran out of fingers. Nobody wins!', playAgain: 'Play again',
+    winnerIs: '🏆 {name} wins!', noWinner: 'Everyone ran out of fingers. Nobody wins!', gameDone: "That's a wrap! 🎉", tieDone: "That's a wrap! It's a tie 🤝", playAgain: 'Play again',
     drink: '🍺 Drink', fingers: 'fingers', haveDone: 'Has done it', neverDone: 'Never',
     flag: '👎', like: '👍', flagged: 'Thanks! We will fix it.', liked: 'Thanks! More like this.', guessAbout: 'Guess about {name}', mostVotes: 'Most votes: {names}',
     ageTitle: 'Adults only', ageBody: 'This game has flirty and adult prompts. Are you 18 or older?', ageYes: "Yes, I'm 18+", ageNo: 'No', ageSorry: 'Sorry, this game is for adults only.',
@@ -278,7 +278,7 @@ const UI = {
     hostPicks: '{name} escolhe o jogo. Toque nos que você quer e {name} vai ver.', youPick: 'Você escolhe o jogo. As escolhas de {name} mostram o ícone.', hostOnlyHeat: '{name} escolhe o nível',
     picked: 'Escolhido', onlyHost: 'Só {name} pode trocar o jogo', newInvite: '💌 {name} te convidou para jogar!',
     waitingMany: 'Esperando {names}…', sitOut: 'Você saiu. Veja os outros terminarem!',
-    winnerIs: '🏆 {name} venceu!', noWinner: 'Todo mundo ficou sem dedos. Ninguém venceu!', playAgain: 'Jogar de novo',
+    winnerIs: '🏆 {name} venceu!', noWinner: 'Todo mundo ficou sem dedos. Ninguém venceu!', gameDone: 'Fim de jogo! 🎉', tieDone: 'Fim de jogo! Deu empate 🤝', playAgain: 'Jogar de novo',
     drink: '🍺 Beba', fingers: 'dedos', haveDone: 'Já fez', neverDone: 'Nunca',
     flag: '👎', like: '👍', flagged: 'Valeu! Vamos corrigir.', liked: 'Valeu! Mais assim.', guessAbout: 'Palpite sobre {name}', mostVotes: 'Mais votos: {names}',
     ageTitle: 'Só para adultos', ageBody: 'Este jogo tem perguntas provocantes e adultas. Você tem 18 anos ou mais?', ageYes: 'Sim, tenho 18+', ageNo: 'Não', ageSorry: 'Desculpe, este jogo é só para adultos.',
@@ -822,7 +822,7 @@ function lobbyHtml(v) {
 const nameList = (arr) => arr.map(esc).join(', ');
 function gameHtml(v) {
   const c = v.card, g = v.game, me = v.me;
-  const head = `<div class="tag"><span>${g.icon} ${esc(g.name)}</span><span style="margin-left:auto">${c.lvl ? t('level', { n: c.lvl }) + ' · ' + t('lvl' + c.lvl) : t('promptN', { n: v.played })}</span></div><div class="q">${esc(c.text)}</div>`;
+  const head = `<div class="tag"><span>${g.icon} ${esc(g.name)}</span><span style="margin-left:auto">${c.lvl ? t('level', { n: c.lvl }) + ' · ' + t('lvl' + c.lvl) : t('promptN', { n: v.played })}${v.rounds && !c.lvl ? ' / ' + v.rounds : ''}</span></div><div class="q">${esc(c.text)}</div>`;
   let body = '';
   const waitFor = () => `<div class="waiting"><span class="dot"></span><span>${t('sent')}. ${t('waitingMany', { names: nameList(v.waitingOn) })}</span></div>`;
   const tname = v.target ? v.target.name : v.partnerName;
@@ -898,7 +898,7 @@ function gameHtml(v) {
       ${c.type === 'whosaid' ? `<div class="hint">✅ ${t('whoRight', { n: r.right })}</div>` : ''}
       ${!['spotlight', 'hotseat', 'ttl', 'meld', 'funny'].includes(c.type) && r.guess != null ? `<div class="hint">${t('guessAbout', { name: esc(r.about) })}: ${esc(r.guess)} ${r.point ? '✅ ' + t('youGot') : ''}</div>` : ''}</div></div>`; }).join('') + `</div>` + extra;
     if (v.phase === 'over') {
-      body += `<div class="win">${v.winner ? t('winnerIs', { name: esc(v.winner.name) }) : t('noWinner')}</div>
+      body += `<div class="win">${v.winner ? t('winnerIs', { name: esc(v.winner.name) }) : v.ended === 'limit' ? t(v.players.some((p) => p.score > 0) ? 'tieDone' : 'gameDone') : t('noWinner')}</div>
         <button class="wide" style="margin-top:14px;background:#fff;color:#2a1a4a" data-act="mode" data-v="${esc(v.mode)}">${t('playAgain')}</button>`;
     } else {
       body += `<div class="row" style="margin-top:16px">${v.players.length === 2 ? `<button class="alt" style="background:#ffffff26;color:#fff" data-act="keepRound">${t('keepIt')}</button>` : ''}<button class="grow" style="background:#fff;color:#2a1a4a" data-act="next">${t('next')} →</button></div>`;

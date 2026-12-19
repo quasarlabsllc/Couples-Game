@@ -26,6 +26,9 @@ const GAMES = {
   who:    { type: 'whosaid', icon: '🕵️', color: '#3dd6c6', players: [4, 8], name: { en: 'Who Said It?', pt: 'Quem Disse?' },
             desc: { en: 'Everyone writes. Match each answer to its author.', pt: 'Todos escrevem. Descubra quem escreveu cada resposta.' } },
 };
+// Prompts per game before it wraps up (turn-based games use even numbers so each player gets equal turns)
+const ROUNDS = { truths: 15, deep: 15, meld: 10, guess: 12, ttl: 6, wyr: 20, nhie: 20, spill: 12, mlt: 20, funny: 10, who: 8 };
+for (const [id, n] of Object.entries(ROUNDS)) if (GAMES[id]) GAMES[id].rounds = n;
 // what shows on each side of the app, in order
 const SHELVES = {
   couple: ['truths', 'meld', 'deep', 'guess', 'ttl', 'wyr', 'mlt', 'nhie', 'spill'],
