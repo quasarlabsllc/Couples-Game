@@ -350,13 +350,40 @@ const frameOf = (p) => (S.frames && p && p.id && S.frames[p.id] && S.frames[p.id
 const avatar = (p, cls = '') => (cls = cls + frameOf(p), p.photo)
   ? `<span class="av ${cls}" style="background:${esc(p.color)}"><img alt="" src="${esc(p.photo)}"></span>`
   : `<span class="av ${cls}" style="background:${esc(p.color)}">${esc(p.avatar)}</span>`;
+/* ---------- sound effects (synthesized, no files) ---------- */
+let AC = null;
+const muted = () => { try { return localStorage.getItem('cg_mute') === '1'; } catch (e) { return false; } };
+function tone(f, t0, dur, type, vol, f2) {
+  const o = AC.createOscillator(), g = AC.createGain(); o.type = type || 'sine';
+  o.frequency.setValueAtTime(f, AC.currentTime + t0); if (f2) o.frequency.exponentialRampToValueAtTime(f2, AC.currentTime + t0 + dur);
+  g.gain.setValueAtTime(0.0001, AC.currentTime + t0); g.gain.exponentialRampToValueAtTime(vol || 0.15, AC.currentTime + t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + t0 + dur);
+  o.connect(g); g.connect(AC.destination); o.start(AC.currentTime + t0); o.stop(AC.currentTime + t0 + dur + 0.03);
+}
+const SFX = {
+  tap: () => tone(520, 0, 0.05, 'triangle', 0.06),
+  chat: () => { tone(880, 0, 0.09, 'sine', 0.2); tone(1318, 0.09, 0.16, 'sine', 0.2); },            // two quick bright blips, only used for messages
+  invite: () => { tone(523, 0, 0.12, 'triangle', 0.18); tone(659, 0.12, 0.12, 'triangle', 0.18); tone(784, 0.24, 0.22, 'triangle', 0.18); },
+  card: () => tone(300, 0, 0.14, 'sine', 0.1, 600),                                                   // new prompt whoosh
+  sent: () => { tone(440, 0, 0.08, 'sine', 0.12); tone(660, 0.07, 0.1, 'sine', 0.12); },
+  reveal: () => { [784, 988, 1175, 1568].forEach((f, i) => tone(f, i * 0.06, 0.14, 'sine', 0.1)); },
+  star: () => { tone(988, 0, 0.08, 'square', 0.07); tone(1319, 0.08, 0.2, 'square', 0.07); },
+  win: () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.13, 0.22, 'triangle', 0.17)); tone(1047, 0.55, 0.5, 'triangle', 0.17); },
+  drink: () => { tone(220, 0, 0.12, 'sine', 0.16, 140); tone(180, 0.14, 0.12, 'sine', 0.16, 110); },
+  err: () => tone(180, 0, 0.18, 'sawtooth', 0.08, 120),
+};
+function sfx(name) {
+  if (muted()) return;
+  try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); SFX[name] && SFX[name](); } catch (e) { /* no audio available */ }
+}
+function muteBtn() { return `<button class="ghost sm" data-act="toggleMute" title="Sound">${muted() ? '🔇' : '🔊'}</button>`; }
+
 // A chat pop-up: shows who wrote what, buzzes the phone, and opens the room when tapped
 function chatNotice(name, text, code) {
   const el = document.createElement('div'); el.className = 'toast chat';
   el.textContent = `💬 ${name}: ${String(text || '').slice(0, 70)}`;
   el.onclick = () => { el.remove(); if (code && S.code !== code) location.hash = '#/room/' + code; else if (code) openChat(); };
   document.body.appendChild(el); setTimeout(() => el.remove(), 6000);
-  try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) { /* ignore */ }
+  sfx('chat'); try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) { /* ignore */ }
 }
 const chatSeen = (code, id) => { try { const m = JSON.parse(sessionStorage.getItem('cg_chat') || '{}'); if (id === undefined) return m[code]; if (!(m[code] >= id)) { m[code] = id; sessionStorage.setItem('cg_chat', JSON.stringify(m)); } } catch (e) { /* ignore */ } };
 function setTitleCount(n) { document.title = (n ? `(${n}) 💬 ` : '') + 'Between Us'; }
@@ -590,7 +617,7 @@ function renderHome() {
   app.innerHTML = `
     <div class="top">
       <div class="brand" style="margin:6px 0"><div class="logo">💞</div><h1 style="font-size:24px">Between Us</h1></div>
-      <div class="row">${bugBtn()}<button class="ghost sm" data-act="editProfile">${avatar(S.me, 'sm')}</button></div>
+      <div class="row">${muteBtn()}${bugBtn()}<button class="ghost sm" data-act="editProfile">${avatar(S.me, 'sm')}</button></div>
     </div>
     <div class="seg big"><button class="${w === 'couple' ? 'on' : ''}" data-act="setWorld" data-v="couple">${t('worldCouple')}</button><button class="${w === 'friends' ? 'on' : ''}" data-act="setWorld" data-v="friends">${t('worldParty')}</button></div>
     <div id="invites"></div>
@@ -692,7 +719,7 @@ function notifyInvites(invs) {
     const k = x.code + ':' + x.invite.at;
     if (seen[k]) continue; seen[k] = 1;
     toast(t('newInvite', { name: x.invite.from ? x.invite.from.name : '' }));
-    try { navigator.vibrate && navigator.vibrate([80, 60, 80]); } catch (e) { /* ignore */ }
+    sfx('invite'); try { navigator.vibrate && navigator.vibrate([80, 60, 80]); } catch (e) { /* ignore */ }
   }
   try { sessionStorage.setItem('cg_inv', JSON.stringify(seen)); } catch (e) { /* ignore */ }
 }
@@ -748,7 +775,7 @@ async function renderKeeps() {
 /* ---------- room ---------- */
 function renderRoom(code) {
   stopPolling();
-  S.code = code; S.view = null; S.msgs = []; S.lastMsgId = 0; S.seenMsgId = 0; S.sig = ''; S.barHtml = ''; S.lastCard = '';
+  S.snap = null; S.code = code; S.view = null; S.msgs = []; S.lastMsgId = 0; S.seenMsgId = 0; S.sig = ''; S.barHtml = ''; S.lastCard = '';
   app.innerHTML = `<div id="roomBar"></div><div id="stage"></div>`;
   S.photosIn = false; poll(); startRoomTimer();
 }
@@ -775,7 +802,7 @@ function renderBar() {
   const nh = v.mode === 'nhie';
   const html = `
     <div class="top"><button class="ghost sm" data-act="home">← ${t('back')}</button>
-      <div class="row">${bugBtn()}<button class="alt sm" data-act="openHistory" title="${t('lookBack')}">📜</button>
+      <div class="row">${muteBtn()}${bugBtn()}<button class="alt sm" data-act="openHistory" title="${t('lookBack')}">📜</button>
       ${v.mode ? `<button class="alt sm" data-act="askLobby">🏠 ${t('lobbyBtn')}</button>` : ''}
       <button class="alt sm" data-act="openChat">💬${n ? `<span class="badge">${n}</span>` : ''}</button></div></div>
     <div class="card players">
@@ -788,6 +815,17 @@ function renderStage(force) {
   const v = S.view;
   const sig = JSON.stringify([v.phase, v.mode, v.card && v.card.id, v.answered, v.guessed, v.ready, v.heat, v.sips, v.audience, v.players.map((p) => p.id), v.reveal && v.reveal.cardId, v.winner, v.spot && v.spot.id, v.picks, v.inviting]);
   if (sig === S.sig && !force) return; S.sig = sig;
+  { // sound cues for what just changed
+    const me = v.players.find((p) => p.id === v.me), prev = S.snap || {}, cur = { card: v.card && v.card.id, phase: v.phase, score: me ? me.score : 0, answered: v.answered };
+    if (S.snap) {
+      if (v.phase === 'over' && prev.phase !== 'over') sfx('win');
+      else if (v.phase === 'reveal' && prev.phase !== 'reveal') sfx(v.sips && v.mode === 'pick' ? 'drink' : 'reveal');
+      else if (v.phase === 'answer' && cur.card && cur.card !== prev.card) sfx('card');
+      else if (cur.answered && !prev.answered) sfx('sent');
+      if (cur.score > prev.score) setTimeout(() => sfx('star'), 450);
+    }
+    S.snap = cur;
+  }
   const el = document.getElementById('stage');
   if (!v.ready) {
     el.innerHTML = v.inviting
@@ -1130,6 +1168,7 @@ const handlers = {
   choose(el) { sendAct('choose', el); },
   sendWrite() { sendAct('sendWrite'); },
   sendChat() { sendAct('sendChat'); },
+  toggleMute(el) { try { localStorage.setItem('cg_mute', muted() ? '0' : '1'); } catch (e) { /* ignore */ } el.textContent = muted() ? '🔇' : '🔊'; sfx('sent'); S.barHtml = ''; },
   openChat, openHistory, closeSheet, openReport, sendReport, openInbox,
   repKind(el) { S.repKind = el.dataset.v; document.querySelectorAll('#repKinds button').forEach((b) => b.classList.toggle('on', b.dataset.v === S.repKind)); },
   async toggleReport(el) { try { await api('POST', '/api/reports/' + el.dataset.id + '/done'); const r = await api('GET', '/api/reports'); S.reports = r.reports; renderInbox(); } catch (e) { toast(e.message); } },
@@ -1142,7 +1181,7 @@ const handlers = {
 };
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
-  if (el && handlers[el.dataset.act]) handlers[el.dataset.act](el, e);
+  if (el && handlers[el.dataset.act]) { if (el.dataset.act !== 'toggleMute') sfx('tap'); handlers[el.dataset.act](el, e); }
 });
 document.addEventListener('submit', (e) => { if (e.target.id === 'authForm') { e.preventDefault(); const h = handlers[e.target.dataset.form]; if (h) h(); } });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'writeIn') sendAct('sendWrite'); if (e.key === 'Enter' && e.target.id === 'dailyIn') handlers.sendDaily(); });
