@@ -561,11 +561,22 @@ function choicesFor(card, lang, players, uid) {
   return null;
 }
 
-function cardView(cardId, lang, players, uid) {
+// Prompts can name the two players: {A} is the one in the hot seat or spotlight, {B} is the other.
+// The marker carries each name's color so the app can draw them as chips; a repeated color gets a dashed outline.
+function whoTokens(text, players, spotId) {
+  if (typeof text !== 'string' || !/\{[AB]\}/.test(text)) return text;
+  const A = players.find((p) => p.id === spotId), B = players.find((p) => p.id !== spotId);
+  const clean = (s) => String(s || '').replace(/[⟦⟧|]/g, '');
+  const same = !!(A && B && A.color === B.color);
+  const mk = (P, k) => (P ? `⟦${k}|${clean(P.color)}|${clean(P.name)}|${same && k === 'b' ? 'x' : ''}⟧` : k === 'a' ? 'one of you' : 'the other');
+  return text.replace(/\{A\}/g, mk(A, 'a')).replace(/\{B\}/g, mk(B, 'b'));
+}
+
+function cardView(cardId, lang, players, uid, spotId) {
   const card = CARD_INDEX[cardId];
   return {
     id: card.id, mode: card.mode, type: card.type, naughty: !!card.naughty, heat: card.heat, lvl: card.lvl || null,
-    text: card[lang].text, ends: card[lang].ends || null, choices: choicesFor(card, lang, players, uid),
+    text: whoTokens(card[lang].text, players, spotId), ends: card[lang].ends ? card[lang].ends.map((e) => whoTokens(e, players, spotId)) : null, choices: choicesFor(card, lang, players, uid),
   };
 }
 
@@ -662,12 +673,12 @@ function renderRound(r, lang, players, sips) {
     else if (card.type === 'funny') rows.forEach((x) => { x.drink = !x.votes; });
   }
   const ttlA = card.type === 'ttl' ? r.answers[spot] : null;
-  return { cardId: card.id, mode: card.mode, type: card.type, text: card[lang].text, rows, tally, top, spot: spot || null, ttl: ttlA ? { statements: ttlA.s, lie: ttlA.lie } : null, meld };
+  return { cardId: card.id, mode: card.mode, type: card.type, text: whoTokens(card[lang].text, players, r.spot), rows, tally, top, spot: spot || null, ttl: ttlA ? { statements: ttlA.s, lie: ttlA.lie } : null, meld };
 }
 
 function roomView(room, state, players, uid, lang) {
   const ids = idsOf(room);
-  const card = state.card && state.phase !== 'lobby' ? cardView(state.card.id, lang, players, uid) : null;
+  const card = state.card && state.phase !== 'lobby' ? cardView(state.card.id, lang, players, uid, state.spot) : null;
   const answered = {};
   const guessed = {};
   for (const p of players) {

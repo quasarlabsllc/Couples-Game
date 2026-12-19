@@ -119,6 +119,7 @@ input[type=range]{padding:0;height:34px;border:0;background:transparent}
 .bubble{background:#121216;border-radius:16px;padding:9px 12px;max-width:84%;font-size:15px;word-wrap:break-word}
 .trbar{display:flex;gap:6px;align-items:center;overflow-x:auto;margin:4px 0 8px;font-size:13px}
 .trbar button{min-height:0;padding:6px 10px;font-size:12px}
+.who{display:inline-block;padding:0 8px;border-radius:999px;font-weight:800;line-height:1.35;white-space:nowrap}.who.x2{outline:2px dashed #fff;outline-offset:1px}
 .bubble .orig,.ans .orig{display:block;margin-top:4px;font-size:12px;opacity:.65;font-style:italic}
 .bubble.me{align-self:flex-end;background:#3a3a4a}
 .bubble small{display:block;color:var(--muted);font-size:11px;margin-bottom:2px}
@@ -822,14 +823,14 @@ function lobbyHtml(v) {
 const nameList = (arr) => arr.map(esc).join(', ');
 function gameHtml(v) {
   const c = v.card, g = v.game, me = v.me;
-  const head = `<div class="tag"><span>${g.icon} ${esc(g.name)}</span><span style="margin-left:auto">${c.lvl ? t('level', { n: c.lvl }) + ' · ' + t('lvl' + c.lvl) : t('promptN', { n: v.played })}${v.rounds && !c.lvl ? ' / ' + v.rounds : ''}</span></div><div class="q">${esc(c.text)}</div>`;
+  const head = `<div class="tag"><span>${g.icon} ${esc(g.name)}</span><span style="margin-left:auto">${c.lvl ? t('level', { n: c.lvl }) + ' · ' + t('lvl' + c.lvl) : t('promptN', { n: v.played })}${v.rounds && !c.lvl ? ' / ' + v.rounds : ''}</span></div><div class="q">${whoHtml(c.text)}</div>`;
   let body = '';
   const waitFor = () => `<div class="waiting"><span class="dot"></span><span>${t('sent')}. ${t('waitingMany', { names: nameList(v.waitingOn) })}</span></div>`;
   const tname = v.target ? v.target.name : v.partnerName;
   const spotName = v.spot ? v.spot.name : '';
   const ruleKey = v.sips && { wyr: v.players.length === 2 ? 'ruleWyr2' : 'ruleWyr', mlt: 'ruleMlt', nhie: 'ruleNhie', guess: 'ruleGuess', spill: 'ruleSpill', ttl: 'ruleTtl', meld: 'ruleMeld', funny: 'ruleFunny' }[v.mode];
   const rule = ruleKey ? `<div class="rule">${t(ruleKey)}</div>` : '';
-  const scale = (marks) => `<div class="scale"><div class="ends"><span>◀ ${esc(c.ends[0])}</span><span>${esc(c.ends[1])} ▶</span></div><div class="track">${marks.map((m) => `<span class="mk ${m.t ? 't' : ''}" style="left:${(m.n - 1) / 9 * 92 + 4}%">${m.label}</span>`).join('')}</div></div>`;
+  const scale = (marks) => `<div class="scale"><div class="ends"><span>◀ ${whoHtml(c.ends[0])}</span><span>${whoHtml(c.ends[1])} ▶</span></div><div class="track">${marks.map((m) => `<span class="mk ${m.t ? 't' : ''}" style="left:${(m.n - 1) / 9 * 92 + 4}%">${m.label}</span>`).join('')}</div></div>`;
   if (c.type === 'meld' && v.phase === 'answer') {
     body = rule + (v.isSpot ? `<div class="turn">${t('meldYour', { n: v.meldTarget })}</div>` + scale([{ n: v.meldTarget, t: 1, label: v.meldTarget }])
       + `<div class="row" style="margin-top:12px"><input id="writeIn" maxlength="40" placeholder="${t('meldCluePh')}" style="background:#00000044;border-color:#ffffff33"><button style="background:#fff;color:#2a1a4a" data-act="sendWrite">${t('send')}</button></div>`
@@ -962,6 +963,15 @@ function fillGameTr(texts) {
   }).catch(() => { need.forEach((txt) => { S.tr[to + '|' + txt] = { text: txt, from: to }; gameTrPending.delete(to + '|' + txt); }); });
 }
 // Typed answer from another player, shown in the viewer's language with the original underneath.
+// Names inside prompts come as ⟦a|color|name|x⟧ markers: draw them as chips in each player's color; keep plain text for Keep
+const WHO_RE = /⟦([ab])\|([^|⟧]*)\|([^|⟧]*)\|(x?)⟧/g;
+const plainTxt = (s) => String(s ?? '').replace(WHO_RE, (_, k, c, n) => n);
+const inkFor = (hex) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return '#fff'; const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 150 ? '#1a1a1a' : '#fff'; };
+function whoHtml(s) {
+  const str = String(s ?? ''); let out = '', last = 0, m; WHO_RE.lastIndex = 0;
+  while ((m = WHO_RE.exec(str))) { out += esc(str.slice(last, m.index)) + `<span class="who${m[4] ? ' x2' : ''}" style="background:${esc(m[2] || '#888')};color:${inkFor(m[2])}">${esc(m[3])}</span>`; last = m.index + m[0].length; }
+  return out + esc(str.slice(last));
+}
 function typedHtml(txt, ownerId) {
   if (!txt || txt === '—' || ownerId === S.view.me) return esc(txt ?? '—');
   const to = trTarget(); if (!to) return esc(txt);
@@ -983,7 +993,7 @@ function renderChatList(noFetch) {
 function openHistory() {
   const h = S.view.history;
   openSheet(`<div class="top"><h2 style="margin:0">${t('lookBack')}</h2><button class="ghost sm" data-act="closeSheet">${t('close')}</button></div>
-    <div class="scroll">${h.length ? h.map((r) => `<div class="hist"><b>${esc(r.text)}</b>${r.rows.map((x) => `<div class="muted">${esc(x.name)}: ${esc(x.answer ?? '—')}${x.guess != null ? ` · ${t('guessAbout', { name: esc(x.about) })}: ${esc(x.guess)}${x.point ? ' ✅' : ''}` : ''}</div>`).join('')}</div>`).join('') : `<p class="muted">${t('noHistory')}</p>`}</div>`);
+    <div class="scroll">${h.length ? h.map((r) => `<div class="hist"><b>${whoHtml(r.text)}</b>${r.rows.map((x) => `<div class="muted">${esc(x.name)}: ${esc(x.answer ?? '—')}${x.guess != null ? ` · ${t('guessAbout', { name: esc(x.about) })}: ${esc(x.guess)}${x.point ? ' ✅' : ''}` : ''}</div>`).join('')}</div>`).join('') : `<p class="muted">${t('noHistory')}</p>`}</div>`);
 }
 
 /* ---------- actions ---------- */
@@ -1087,7 +1097,7 @@ const handlers = {
   funnyVote(el) { roomAct('submit', { k: Number(el.dataset.k) }); },
   async keepRound() {
     const v = S.view, R = v.reveal, c = v.card, other = v.players.find((p) => p.id !== v.me); if (!R || !other) return;
-    const q = c.choices && c.type === 'pick' ? `${c.text} ${c.choices.map((x) => x.label).join(' / ')}` : c.text;
+    const q = c.choices && c.type === 'pick' ? `${plainTxt(c.text)} ${c.choices.map((x) => x.label).join(' / ')}` : plainTxt(c.text);
     try { await api('POST', '/api/couple/keep', { with: other.id, q, lines: R.rows.map((r) => ({ name: r.name, text: r.answer || '' })) }); toast(t('kept')); } catch (e) { toast(e.message); }
   },
   async previewNextDay() { await api('POST', '/api/preview/nextday', {}); const b = document.getElementById('coupleBox'); if (b) b.dataset.h = ''; loadHome(); },
