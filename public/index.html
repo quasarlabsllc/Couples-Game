@@ -124,7 +124,9 @@ input[type=range]{padding:0;height:34px;border:0;background:transparent}
 .bubble.me{align-self:flex-end;background:#3a3a4a}
 .bubble small{display:block;color:var(--muted);font-size:11px;margin-bottom:2px}
 .hist{background:#121216;border-radius:14px;padding:10px 12px;font-size:14px}
-.badge{background:var(--accent);color:#2a0716;border-radius:999px;font-size:11px;font-weight:900;padding:2px 7px;margin-left:4px}
+.badge{background:var(--accent);color:#2a0716;border-radius:999px;font-size:11px;font-weight:900;padding:2px 7px;margin-left:4px;animation:badgePulse 1.2s ease-in-out infinite}
+@keyframes badgePulse{0%,100%{transform:scale(1)}50%{transform:scale(1.25)}}
+.toast.chat{cursor:pointer;background:var(--accent);color:#2a0716;font-weight:800;bottom:70px}
 .hidden{display:none!important}
 .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#000e;padding:11px 16px;border-radius:14px;font-size:14px;max-width:90%;z-index:50}
 .pickers{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
@@ -348,6 +350,16 @@ const frameOf = (p) => (S.frames && p && p.id && S.frames[p.id] && S.frames[p.id
 const avatar = (p, cls = '') => (cls = cls + frameOf(p), p.photo)
   ? `<span class="av ${cls}" style="background:${esc(p.color)}"><img alt="" src="${esc(p.photo)}"></span>`
   : `<span class="av ${cls}" style="background:${esc(p.color)}">${esc(p.avatar)}</span>`;
+// A chat pop-up: shows who wrote what, buzzes the phone, and opens the room when tapped
+function chatNotice(name, text, code) {
+  const el = document.createElement('div'); el.className = 'toast chat';
+  el.textContent = `💬 ${name}: ${String(text || '').slice(0, 70)}`;
+  el.onclick = () => { el.remove(); if (code && S.code !== code) location.hash = '#/room/' + code; else if (code) openChat(); };
+  document.body.appendChild(el); setTimeout(() => el.remove(), 6000);
+  try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) { /* ignore */ }
+}
+const chatSeen = (code, id) => { try { const m = JSON.parse(sessionStorage.getItem('cg_chat') || '{}'); if (id === undefined) return m[code]; if (!(m[code] >= id)) { m[code] = id; sessionStorage.setItem('cg_chat', JSON.stringify(m)); } } catch (e) { /* ignore */ } };
+function setTitleCount(n) { document.title = (n ? `(${n}) 💬 ` : '') + 'Between Us'; }
 function toast(msg) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg; document.body.appendChild(el); setTimeout(() => el.remove(), 2400); }
 
 async function api(method, path, body) {
@@ -657,11 +669,21 @@ async function loadHome() {
     put('invites', invs.map((x) => `<div class="card row invite">${x.invite.from ? avatar(x.invite.from) : ''}<div class="grow"><b>${t('invitedYou', { name: esc(x.invite.from ? x.invite.from.name : '') })}</b></div>
       <button class="sm" data-act="acceptInvite" data-code="${esc(x.code)}">${t('joinBtn')}</button><button class="ghost sm" data-act="declineInvite" data-code="${esc(x.code)}">✕</button></div>`).join(''));
     notifyInvites(invs);
+    notifyChats(r.rooms);
     const mine = r.rooms.filter((x) => !x.invite);
     put('rooms', mine.length ? mine.map((x) => `<div class="card row">${x.partner ? avatar(x.partner) : '<span class="av">⏳</span>'}
       <div class="grow"><b>${x.partner ? esc(x.partner.name) + (x.count > 2 ? ' +' + (x.count - 2) : '') : t('waitJoin')}</b><div class="muted">${x.pending ? t('invPending') + ' · ' : ''}<span class="code" style="letter-spacing:2px">${esc(x.code)}</span>${x.count > 2 ? ' · ' + t('withN', { n: x.count }) : ''}</div></div>
       <button class="alt sm" data-act="openRoom" data-code="${esc(x.code)}">${t('open')}</button></div>`).join('') : `<p class="muted" style="padding:0 4px">${t('noRooms')}</p>`);
   } catch (e) { /* keep last list */ }
+}
+
+function notifyChats(rooms) {
+  const first = !S.chatBaseline; S.chatBaseline = true;
+  for (const x of rooms) {
+    if (!x.chat) continue;
+    const seen = chatSeen(x.code);
+    if (seen === undefined || x.chat.id > seen) { if (!first && !x.chat.mine) chatNotice(x.chat.from, x.chat.text, x.code); chatSeen(x.code, x.chat.id); }
+  }
 }
 
 function notifyInvites(invs) {
@@ -737,6 +759,9 @@ async function poll() {
     const data = await api('GET', `/api/rooms/${S.code}?since=${S.lastMsgId}${full ? '' : '&lite=1'}`);
     if (!S.code) return;
     S.photosIn = true;
+    const incoming = S.view ? data.messages.filter((m) => m.userId !== S.view.me) : [];
+    if (incoming.length && !document.getElementById('chatList')) { const last = incoming[incoming.length - 1]; const who = (data.view.players || []).find((p) => p.id === last.userId); chatNotice(who ? who.name : '', last.text, S.code); }
+    if (data.messages.length) chatSeen(S.code, data.messages[data.messages.length - 1].id);
     if (data.messages.length) { S.msgs.push(...data.messages); S.lastMsgId = data.messages[data.messages.length - 1].id; if (document.getElementById('chatList')) { S.seenMsgId = S.lastMsgId; renderChatList(); } }
     // lite polls leave out photos; reuse the ones we already have
     if (data.view.players && S.view) data.view.players.forEach((p) => { if (!p.photo && p.hasPhoto) { const old = S.view.players.find((q) => q.id === p.id); if (old && old.photo) p.photo = old.photo; } });
@@ -746,6 +771,7 @@ async function poll() {
 function unread() { return S.msgs.filter((m) => m.id > S.seenMsgId && m.userId !== S.view.me).length; }
 function renderBar() {
   const v = S.view, n = unread();
+  setTitleCount(n);
   const nh = v.mode === 'nhie';
   const html = `
     <div class="top"><button class="ghost sm" data-act="home">← ${t('back')}</button>

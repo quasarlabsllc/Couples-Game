@@ -1086,14 +1086,19 @@ async function handleApi(req, res, url) {
     const ids = [...new Set(rows.flatMap((r) => [...idsOf(r), r.p1, ...(r.state.invited || [])]))];
     const { rows: people } = await pool.query('SELECT * FROM users WHERE id = ANY($1)', [ids]);
     const byId = Object.fromEntries(people.map((u) => [u.id, publicUser(u)]));
+    const { rows: lastMsgs } = rows.length ? await pool.query(
+      'SELECT DISTINCT ON (room_code) room_code, id, user_id, left(text, 90) AS text FROM messages WHERE room_code = ANY($1) ORDER BY room_code, id DESC', [rows.map((r) => r.code)]) : { rows: [] };
+    const lastBy = Object.fromEntries(lastMsgs.map((m) => [m.room_code, m]));
     return send(res, 200, {
       rooms: rows.map((r) => {
+        const lm = lastBy[r.code];
         const others = idsOf(r).filter((x) => x !== me.id).map((x) => byId[x]).filter(Boolean);
         const invitedMe = (r.state.invited || []).includes(me.id) && !idsOf(r).includes(me.id);
         const host = byId[r.p1] || null;
         const waitingFor = r.p1 === me.id ? (r.state.invited || []).map((x) => byId[x]).filter(Boolean)[0] || null : null;
         return { code: r.code, phase: r.state.phase, partner: invitedMe ? host : (others[0] || waitingFor), count: others.length + 1, others: others.slice(0, 3),
-          invite: invitedMe ? { from: host, at: r.state.invitedAt || 0 } : null, pending: !!waitingFor && !others.length };
+          invite: invitedMe ? { from: host, at: r.state.invitedAt || 0 } : null, pending: !!waitingFor && !others.length,
+          chat: lm ? { id: Number(lm.id), mine: lm.user_id === me.id, from: (byId[lm.user_id] || {}).name || '', text: lm.text } : null };
       }),
     });
   }
