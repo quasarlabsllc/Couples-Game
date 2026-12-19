@@ -319,7 +319,7 @@ Object.assign(UI.en, {
   dailyDone: '🔥 Streak kept today · +10 sparks', keepIt: '⭐ Keep', kept: 'Saved to keepsakes ⭐', playTogether: 'Play together', ourPlace: 'Our Place', keepsakes: 'Keepsakes', roomCodeBtn: 'Room code',
   noPartner: 'Add your partner as a friend to unlock your shared space: a daily question, a streak, Our Place and keepsakes.', addPartnerBelow: 'Find them below by username or friend code.',
   newParty: 'New party room', partyHint: 'Friends join with the code, no account needed. 3+ players unlock Funniest Answer and Who Said It.',
-  placeTitle: 'Our Place', placeHint: 'Tap a spot to decorate. You both share one room and one sparks wallet.', themes: 'Wall & floor', frames: 'Your avatar frame', owned: 'Owned', useIt: 'Use', clearSpot: 'Clear this spot',
+  placeSoonT: 'Our Place is coming soon', placeSoonB: 'We are building a shared home you can decorate together, room by room. Keep playing and check back soon.', placeTitle: 'Our Place', placeHint: 'Tap a spot to decorate. You both share one room and one sparks wallet.', themes: 'Wall & floor', frames: 'Your avatar frame', owned: 'Owned', useIt: 'Use', clearSpot: 'Clear this spot',
   earnTitle: 'How to earn sparks', earnBody: 'Answer the daily question together: +10 · Every round you play together: +2 · Every 7-day streak: +15 bonus. You get 2 free skip days a week, so one busy day never breaks your streak.',
   keepsTitle: 'Keepsakes', keepsEmpty: 'Tap ⭐ Keep on any answer you want to remember. They land here for both of you.', remove: 'Remove',
   shelfCouple: '💞 Couples games', shelfParty: '🎉 Party games', playingAs: 'Playing as', switchTo: 'Switch to {w}', tagSips: '🍺 sips', tagSpicy: '🔥 spicy',
@@ -333,7 +333,7 @@ Object.assign(UI.pt, {
   dailyDone: '🔥 Sequência mantida hoje · +10 faíscas', keepIt: '⭐ Guardar', kept: 'Guardado nas lembranças ⭐', playTogether: 'Jogar juntos', ourPlace: 'Nosso Cantinho', keepsakes: 'Lembranças', roomCodeBtn: 'Código da sala',
   noPartner: 'Adicione seu amor como amigo para liberar o espaço de vocês: pergunta do dia, sequência, Nosso Cantinho e lembranças.', addPartnerBelow: 'Encontre abaixo pelo usuário ou código de amigo.',
   newParty: 'Nova sala de festa', partyHint: 'Amigos entram com o código, sem precisar de conta. Com 3+ jogadores libera Resposta Mais Engraçada e Quem Disse.',
-  placeTitle: 'Nosso Cantinho', placeHint: 'Toque num lugar para decorar. Vocês dividem um cantinho e uma carteira de faíscas.', themes: 'Parede e piso', frames: 'Moldura do seu avatar', owned: 'Seu', useIt: 'Usar', clearSpot: 'Limpar este lugar',
+  placeSoonT: 'O Nosso Cantinho chega em breve', placeSoonB: 'Estamos construindo uma casa compartilhada para vocês decorarem juntos, cômodo por cômodo. Continuem jogando e voltem em breve.', placeTitle: 'Nosso Cantinho', placeHint: 'Toque num lugar para decorar. Vocês dividem um cantinho e uma carteira de faíscas.', themes: 'Parede e piso', frames: 'Moldura do seu avatar', owned: 'Seu', useIt: 'Usar', clearSpot: 'Limpar este lugar',
   earnTitle: 'Como ganhar faíscas', earnBody: 'Responder a pergunta do dia juntos: +10 · Cada rodada jogada juntos: +2 · A cada 7 dias seguidos: +15 de bônus. Vocês têm 2 folgas por semana, então um dia corrido não quebra a sequência.',
   keepsTitle: 'Lembranças', keepsEmpty: 'Toque em ⭐ Guardar em qualquer resposta que queiram lembrar. Elas ficam aqui para os dois.', remove: 'Remover',
   shelfCouple: '💞 Jogos de casal', shelfParty: '🎉 Jogos de festa', playingAs: 'Jogando como', switchTo: 'Mudar para {w}', tagSips: '🍺 goles', tagSpicy: '🔥 ousado',
@@ -729,8 +729,14 @@ function notifyInvites(invs) {
 
 /* ---------- our place + keepsakes ---------- */
 const SLOT_POS = { top: [50, 9, ''], wallL: [18, 32, ''], window: [50, 33, 'win'], wallR: [82, 32, ''], floorL: [14, 74, ''], floorC: [50, 72, 'big'], floorR: [86, 74, ''], pet: [32, 88, ''] };
+const PLACE_LIVE = false; // Our Place is being redesigned; flip to true when the new version ships
 async function renderPlace() {
   stopPolling();
+  if (!PLACE_LIVE) {
+    app.innerHTML = `<div class="top"><button class="ghost sm" data-act="home">← ${t('back')}</button></div>
+      <div class="card center" style="margin-top:24px;padding:32px 20px"><div style="font-size:52px">🏠</div><h2 style="margin:10px 0 6px">${t('placeSoonT')}</h2><p class="muted" style="margin:0">${t('placeSoonB')}</p></div>`;
+    return;
+  }
   app.innerHTML = `<div class="card muted center">…</div>`;
   try { await loadFriendsOnce(); await loadCouple(); } catch (e) { toast(e.message); }
   const c = S.couple; if (!c) { location.hash = ''; return; }
