@@ -910,7 +910,7 @@ function answerForm(c, isGuess) {
   let html = '';
   if (c.type === 'hotseat' && !isGuess) {
     return `<div class="row" style="margin-top:12px"><input id="writeIn" maxlength="280" placeholder="${t('yourAnswer')}" style="background:#00000044;border-color:#ffffff33"><button style="background:#fff;color:#2a1a4a" data-act="sendWrite">${t('answerBtn')}</button></div>
-      <div class="row" style="margin-top:10px"><button class="alt grow" data-act="saidAloud">${t('saidAloud')}</button><button class="alt grow" data-act="skipHot">${t('skipBtn')}</button></div>`;
+      <div class="row" style="margin-top:10px"><button class="alt grow" data-act="skipHot">${t('skipBtn')}</button></div>`;
   }
   if (c.choices) html += `<div class="choices">${c.choices.map((x, i) => `<button class="choice" data-act="choose" data-idx="${i}">${esc(x.label)}</button>`).join('')}</div>`;
   if (c.type === 'write' || c.type === 'write_guess' || c.type === 'pick_write' || c.type === 'whosaid' || c.type === 'funny') {
