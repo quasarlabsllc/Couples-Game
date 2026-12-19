@@ -407,13 +407,13 @@ function finishRound(state, room) {
     for (const uid of ids) {
       if (uid === state.spot) continue;
       const g = state.guesses[uid];
-      if (g && a && g.i === a.lie) points[uid] = 1; else fooled += 1;
+      if (g && a && g.i === a.lie) points[uid] = 4; else fooled += 1;
     }
-    if (fooled > 0) points[state.spot] = 1;
+    if (a) points[state.spot] = 2 + (fooled > 0 ? 1 : 0); // 2 for writing it, 1 more if someone was fooled
   } else if (card.type === 'hotseat') {
-    const actual = state.answers[state.spot] && state.answers[state.spot].skip ? 'skip' : 'answer';
-    for (const uid of ids) {
-      if (uid !== state.spot && state.guesses[uid] && state.guesses[uid].v === actual) points[uid] = 1;
+    const a = state.answers[state.spot];
+    if (a && !a.skip && String(a.t || '').trim().length >= 8) {
+      for (const uid of ids) points[uid] = uid === state.spot ? 2 : 1; // answering pays the hot seat; hearing it pays the listener
     }
   } else if (card.type === 'whosaid') {
     const order = anonOrder(state, room);
@@ -424,9 +424,10 @@ function finishRound(state, room) {
     }
   } else if (card.type === 'spotlight') {
     const actual = state.answers[state.spot];
+    if (actual) points[state.spot] = 1;
     for (const uid of ids) {
       if (uid === state.spot) continue;
-      if (state.guesses[uid] && actual && state.guesses[uid].i === actual.i) points[uid] = 1;
+      if (state.guesses[uid] && actual && state.guesses[uid].i === actual.i) points[uid] = 2;
     }
   } else if (card.type === 'pick' || card.type === 'mlt') {
     // together games: a star for each player whose pick matches someone else's
@@ -436,8 +437,13 @@ function finishRound(state, room) {
       if (mine && mine[key] !== undefined && ids.some((o) => o !== uid && state.answers[o] && state.answers[o][key] === mine[key])) points[uid] = 1;
     }
   } else if (card.type === 'write' || card.type === 'pick_write' || card.type === 'nhie') {
-    // sharing games: a star for every answer given
-    for (const uid of ids) if (state.answers[uid]) points[uid] = 1;
+    // sharing games: Never Have I Ever pays 2 when you own up; Deep Talk pays 1 for answering and 1 more for a real answer; Pick & Tell pays 1
+    for (const uid of ids) {
+      const a = state.answers[uid]; if (!a) continue;
+      if (card.type === 'nhie') points[uid] = a.v === 'yes' ? 2 : 0;
+      else if (card.type === 'write') { const t = String(a.t || '').trim(); points[uid] = 1 + (t.length >= 20 && t.split(/\s+/).length >= 4 ? 1 : 0); }
+      else points[uid] = 1;
+    }
   } else if (isGuessType(card.type)) {
     for (const uid of ids) {
       const target = ringTarget(ids, uid);
