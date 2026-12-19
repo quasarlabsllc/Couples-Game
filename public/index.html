@@ -386,6 +386,8 @@ function chatNotice(name, text, code) {
   sfx('chat'); try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) { /* ignore */ }
 }
 const chatSeen = (code, id) => { try { const m = JSON.parse(sessionStorage.getItem('cg_chat') || '{}'); if (id === undefined) return m[code]; if (!(m[code] >= id)) { m[code] = id; sessionStorage.setItem('cg_chat', JSON.stringify(m)); } } catch (e) { /* ignore */ } };
+const readMark = (code) => { try { return Number(localStorage.getItem('cg_read_' + code)) || 0; } catch (e) { return 0; } };
+const saveMark = (code, id) => { try { localStorage.setItem('cg_read_' + code, String(id)); } catch (e) { /* ignore */ } };
 function setTitleCount(n) { document.title = (n ? `(${n}) 💬 ` : '') + 'Between Us'; }
 function toast(msg) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg; document.body.appendChild(el); setTimeout(() => el.remove(), 2400); }
 
@@ -700,7 +702,7 @@ async function loadHome() {
     const mine = r.rooms.filter((x) => !x.invite);
     put('rooms', mine.length ? mine.map((x) => `<div class="card row">${x.partner ? avatar(x.partner) : '<span class="av">⏳</span>'}
       <div class="grow"><b>${x.partner ? esc(x.partner.name) + (x.count > 2 ? ' +' + (x.count - 2) : '') : t('waitJoin')}</b><div class="muted">${x.pending ? t('invPending') + ' · ' : ''}<span class="code" style="letter-spacing:2px">${esc(x.code)}</span>${x.count > 2 ? ' · ' + t('withN', { n: x.count }) : ''}</div></div>
-      <button class="alt sm" data-act="openRoom" data-code="${esc(x.code)}">${t('open')}</button></div>`).join('') : `<p class="muted" style="padding:0 4px">${t('noRooms')}</p>`);
+      <button class="alt sm" data-act="openRoom" data-code="${esc(x.code)}">${t('open')}</button><button class="ghost sm" data-act="hideRoom" data-code="${esc(x.code)}" title="Remove">✕</button></div>`).join('') : `<p class="muted" style="padding:0 4px">${t('noRooms')}</p>`);
   } catch (e) { /* keep last list */ }
 }
 
@@ -775,7 +777,7 @@ async function renderKeeps() {
 /* ---------- room ---------- */
 function renderRoom(code) {
   stopPolling();
-  S.snap = null; S.code = code; S.view = null; S.msgs = []; S.lastMsgId = 0; S.seenMsgId = 0; S.sig = ''; S.barHtml = ''; S.lastCard = '';
+  S.snap = null; S.code = code; S.view = null; S.msgs = []; S.lastMsgId = 0; S.seenMsgId = readMark(code); S.sig = ''; S.barHtml = ''; S.lastCard = '';
   app.innerHTML = `<div id="roomBar"></div><div id="stage"></div>`;
   S.photosIn = false; poll(); startRoomTimer();
 }
@@ -789,7 +791,7 @@ async function poll() {
     const incoming = S.view ? data.messages.filter((m) => m.userId !== S.view.me) : [];
     if (incoming.length && !document.getElementById('chatList')) { const last = incoming[incoming.length - 1]; const who = (data.view.players || []).find((p) => p.id === last.userId); chatNotice(who ? who.name : '', last.text, S.code); }
     if (data.messages.length) chatSeen(S.code, data.messages[data.messages.length - 1].id);
-    if (data.messages.length) { S.msgs.push(...data.messages); S.lastMsgId = data.messages[data.messages.length - 1].id; if (document.getElementById('chatList')) { S.seenMsgId = S.lastMsgId; renderChatList(); } }
+    if (data.messages.length) { S.msgs.push(...data.messages); S.lastMsgId = data.messages[data.messages.length - 1].id; if (document.getElementById('chatList')) { S.seenMsgId = S.lastMsgId; saveMark(S.code, S.seenMsgId); renderChatList(); } }
     // lite polls leave out photos; reuse the ones we already have
     if (data.view.players && S.view) data.view.players.forEach((p) => { if (!p.photo && p.hasPhoto) { const old = S.view.players.find((q) => q.id === p.id); if (old && old.photo) p.photo = old.photo; } });
     S.view = data.view; renderBar(); renderStage();
@@ -989,7 +991,7 @@ function answerForm(c, isGuess) {
 const TR_CHOICES = [['', 'trOff'], ['en', 'English'], ['pt', 'Português'], ['es', 'Español']];
 const trTarget = () => { const v = localStorage.getItem('cg_tr'); return v === null ? S.lang : v; };
 function openChat() {
-  S.seenMsgId = S.lastMsgId; renderBar();
+  S.seenMsgId = S.lastMsgId; saveMark(S.code, S.seenMsgId); renderBar();
   openSheet(`<div class="top"><h2 style="margin:0">💬 ${t('chat')}</h2><button class="ghost sm" data-act="closeSheet">${t('close')}</button></div>
     <div class="trbar" id="trBar"></div>
     <div class="scroll" id="chatList"></div>
@@ -1143,6 +1145,7 @@ const handlers = {
   next() { roomAct('next'); },
   pick(el) { roomAct('pick', { mode: el.dataset.v }); },
   async acceptInvite(el) { try { const r = await api('POST', '/api/rooms/join', { code: el.dataset.code }); location.hash = '#/room/' + r.code; } catch (e) { toast(e.message); } },
+  async hideRoom(el) { try { await api('POST', '/api/rooms/' + el.dataset.code + '/hide'); const b = document.getElementById('rooms'); if (b) b.dataset.h = ''; loadHome(); } catch (e) { toast(e.message); } },
   async declineInvite(el) { try { await api('POST', '/api/rooms/' + el.dataset.code + '/decline'); const b = document.getElementById('invites'); if (b) b.dataset.h = ''; loadHome(); } catch (e) { toast(e.message); } },
   async resendInvite() { const p = S.view && S.view.invitingId; if (!p) return; try { await api('POST', '/api/rooms', { friendId: p }); toast('💌'); } catch (e) { toast(e.message); } },
   setWorld(el) { localStorage.setItem('cg_world', el.dataset.v); renderHome(); },

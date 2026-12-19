@@ -534,7 +534,7 @@ function startMode(state, room, body) {
 }
 
 function nextCard(state, room) {
-  if (state.phase !== 'reveal') fail(409, 'Reveal the card first');
+  if (state.phase !== 'reveal') return; // the other player already tapped Next
   drawCard(state, room);
 }
 
@@ -1083,6 +1083,7 @@ async function handleApi(req, res, url) {
       `SELECT code, p1, p2, state FROM rooms WHERE (p1 = $1 OR state->'players' @> to_jsonb($1::text) OR state->'invited' @> to_jsonb($1::text))
        AND (created_at > now() - interval '1 hour' OR state->>'phase' IN ('answer', 'guess'))
        ORDER BY created_at DESC LIMIT 30`, [me.id]);
+    rows.splice(0, rows.length, ...rows.filter((r) => !(r.state.hidden || []).includes(me.id)));
     const ids = [...new Set(rows.flatMap((r) => [...idsOf(r), r.p1, ...(r.state.invited || [])]))];
     const { rows: people } = await pool.query('SELECT * FROM users WHERE id = ANY($1)', [ids]);
     const byId = Object.fromEntries(people.map((u) => [u.id, publicUser(u)]));
@@ -1119,6 +1120,7 @@ async function handleApi(req, res, url) {
         // Reopen the shared room. If I was the one invited, this counts as accepting; if I'm the host, re-send the invite.
         await withRoom(open[0].code, me.id, (state, room) => {
           if (isHost(room, me.id) && !idsOf(room).includes(p2)) { state.invited = [p2]; state.invitedAt = Date.now(); }
+          if (state.hidden) state.hidden = state.hidden.filter((x) => x !== me.id);
         }, { join: true });
         return send(res, 200, { code: open[0].code, reused: true });
       }
@@ -1159,7 +1161,7 @@ async function handleApi(req, res, url) {
   if (pathname === '/api/rooms/join' && method === 'POST') {
     const body = await readJson(req);
     const code = String(body.code ?? '').trim().toUpperCase();
-    await withRoom(code, me.id, () => {}, { join: true });
+    await withRoom(code, me.id, (state) => { if (state.hidden) state.hidden = state.hidden.filter((x) => x !== me.id); }, { join: true });
     return send(res, 200, { code });
   }
 
@@ -1231,6 +1233,11 @@ async function handleApi(req, res, url) {
         // sparks go to the couple (host + invited partner), even if a stray third account is in the room
         const pair = r.p1 && r.p2 && r.ids.includes(r.p1) && r.ids.includes(r.p2) ? [r.p1, r.p2] : r.ids.length === 2 ? r.ids : null;
         if (r.done && pair) await coupleUpdate(pair[0], pair[1], (cs) => C.addRound(cs, r.used)).catch((e) => console.error('sparks award failed', e && e.message));
+        return send(res, 200, { ok: true });
+      }
+      if (action === 'hide') {
+        // Remove a room from my home list (the other player keeps it).
+        await withRoom(code, me.id, (state) => { state.hidden = [...new Set([...(state.hidden || []), me.id])]; });
         return send(res, 200, { ok: true });
       }
       if (action === 'next') {
