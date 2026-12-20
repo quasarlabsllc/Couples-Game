@@ -6,7 +6,7 @@ decks=decks.replace("const PROMPTS = require('./prompts.json');","const PROMPTS 
 assert 'require(' not in decks
 cpl=open('couple.js',encoding='utf-8').read().replace("'use strict';","")
 cpl=cpl[:cpl.index('module.exports')]
-cpl="const C = (() => {\n"+cpl+"\nreturn { fresh, norm, today, view, answerDaily, addRound, buy, place, setTheme, setFrame, keep, unkeep, liveStreak, completeDay };\n})();\n"
+cpl="const C = (() => {\n"+cpl+"\nreturn { fresh, norm, today, view, answerDaily, addRound, buy, place, setTheme, setFrame, keep, unkeep, liveStreak, completeDay, SPARKS };\n})();\n"
 
 logic=srv[srv.index("/* ---------- game logic ---------- */"):srv.index("/* ---------- API ---------- */")]
 logic=logic.replace("const sha = (x) => crypto.createHash('sha1').update(x).digest('hex');","const sha=(x)=>{let h=5381;for(const c of x)h=((h*33)^c.charCodeAt(0))>>>0;return String(h).padStart(12,'0');};")
@@ -59,7 +59,7 @@ let DAYOFF=PV0?PV0.dayoff||0:0;const COUPLES=PV0?PV0.couples||{}:{};const dayNow
 const DAILY_POOL_P=DECKS.deep.filter(c=>c.aud!=='f'&&c.lvl<=2);
 const cpl=(id)=>COUPLES[id]||(COUPLES[id]=C.fresh());
 function afterRound(){if(!ROOM)return;const st=ROOM.state;const ids=st.players;const key=(st.phase||'')+':'+st.played+':'+(st.card&&st.card.id);
-  if((st.phase==='reveal'||st.phase==='over')&&ids.length===2&&ROOM.__counted!==key){ROOM.__counted=key;const o=ids.find(x=>x!=='me');C.addRound(cpl(o),st.used);}}
+  if((st.phase==='reveal'||st.phase==='over')&&ids.length===2&&ROOM.__counted!==key){ROOM.__counted=key;const o=ids.find(x=>x!=='me');C.addRound(cpl(o),st.used,roundSparks(st));}}
 function coupleResp(o){const s=cpl(o);const names={me:ME.name,bot:'Fudge',bot2:'Biscuit'};return {couple:C.view(s,'me',o,dayNow(),ME.lang,DAILY_POOL_P,'me|'+o,names)};}
 const realFetch=window.fetch.bind(window);
 window.fetch=async(url,opts={})=>{const res=await mockFetch(url,opts);setTimeout(pvSave,0);return res;};

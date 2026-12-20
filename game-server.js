@@ -378,7 +378,21 @@ function submit(state, room, uid, body) {
 }
 
 const COOP = ['pick', 'mlt', 'write', 'pick_write', 'nhie']; // games where you score together, so no winner
-const roundLimit = (state) => { const r = state.mode && GAMES[state.mode] && GAMES[state.mode].rounds; return r ? r[state.sips || state.heat === 2 ? 1 : 0] : null; };
+const configuredLimit = (state) => { const r = state.mode && GAMES[state.mode] && GAMES[state.mode].rounds; return r ? r[state.sips || state.heat === 2 ? 1 : 0] : null; };
+
+// Keep the payout schedule stable if room options change during play.
+const roundLimit = state => state.mode ? state.sessionLimit ?? configuredLimit(state) : null;
+
+// Award the difference between cumulative totals so uneven schedules still pay exactly.
+// A mode with identical round limits (Pick & Tell) never pays double for changing heat.
+function roundSparks(state) {
+  if (!['reveal', 'over'].includes(state.phase)) return 0;
+  if (state.mode === 'spill' && state.answers[state.spot]?.skip) return 0;
+  const limit = roundLimit(state), n = state.played;
+  if (!limit || n < 1 || n > limit) return 0;
+  const budget = limit > GAMES[state.mode].rounds[0] ? C.SPARKS.extended : C.SPARKS.standard;
+  return Math.floor(n * budget / limit) - Math.floor((n - 1) * budget / limit);
+}
 
 function finishRound(state, room) {
   const card = CARD_INDEX[state.card.id];
@@ -525,6 +539,7 @@ function startMode(state, room, body) {
   if ([0, 1, 2].includes(body.heat)) state.heat = body.heat;
   if (GAMES[body.mode].minHeat && (state.heat || 0) < GAMES[body.mode].minHeat) state.heat = GAMES[body.mode].minHeat;
   state.mode = body.mode;
+  state.sessionLimit = configuredLimit(state);
   state.played = 0;
   state.winner = null;
   state.ended = null;
@@ -1358,10 +1373,10 @@ async function handleApi(req, res, url) {
       if (action === 'submit') {
         const body = await readJson(req);
         const r = await withRoom(code, me.id, (state, room, uid) => { submit(state, room, uid, body);
-          return { done: state.phase === 'reveal' || state.phase === 'over', ids: idsOf(room), used: state.used, p1: room.p1, p2: room.p2 }; });
+          return { earned: roundSparks(state), done: state.phase === 'reveal' || state.phase === 'over', ids: idsOf(room), used: state.used, p1: room.p1, p2: room.p2 }; });
         // sparks go to the couple (host + invited partner), even if a stray third account is in the room
         const pair = r.p1 && r.p2 && r.ids.includes(r.p1) && r.ids.includes(r.p2) ? [r.p1, r.p2] : r.ids.length === 2 ? r.ids : null;
-        if (r.done && pair) await coupleUpdate(pair[0], pair[1], (cs) => C.addRound(cs, r.used)).catch((e) => console.error('sparks award failed', e && e.message));
+        if (r.done && pair) await coupleUpdate(pair[0], pair[1], (cs) => C.addRound(cs, r.used, r.earned)).catch((e) => console.error('sparks award failed', e && e.message));
         await runBots(code);
         return send(res, 200, { ok: true });
       }
