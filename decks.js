@@ -28,7 +28,7 @@ const GAMES = {
 };
 // Prompts per game before it wraps up (turn-based games use even numbers so each player gets equal turns)
 // [normal, long]. Normal aims for about 5-10 minutes for a couple; "long" (sips on, or Naughty heat) for about 10-20.
-const ROUNDS = { wyr: [12, 24], mlt: [12, 24], nhie: [14, 26], truths: [8, 16], deep: [6, 12], meld: [6, 12], guess: [8, 16], ttl: [4, 8], spill: [8, 14], funny: [8, 14], who: [6, 10] };
+const ROUNDS = { wyr: [12, 24], mlt: [12, 24], nhie: [14, 26], truths: [15, 15], deep: [6, 12], meld: [6, 12], guess: [8, 16], ttl: [4, 8], spill: [8, 14], funny: [8, 14], who: [6, 10] };
 for (const [id, n] of Object.entries(ROUNDS)) if (GAMES[id]) GAMES[id].rounds = n;
 // what shows on each side of the app, in order
 const SHELVES = {
