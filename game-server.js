@@ -758,6 +758,8 @@ function roomView(room, state, players, uid, lang) {
     game: g ? { id: state.mode, icon: g.icon, color: g.color, name: g.name[lang] } : null,
     played: state.played,
     rounds: roundLimit(state),
+    deepRounds: state.mode === 'deep' ? roundLimit(state) : configuredLimit({ mode: 'deep', heat: state.heat, sips: state.sips }),
+    deepStandard: GAMES.deep.rounds[0],
     ended: state.ended || null,
     coop: !!(state.mode && COOP.includes(GAMES[state.mode].type)),
     counts,
