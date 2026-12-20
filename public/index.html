@@ -252,7 +252,7 @@ const UI = {
     writeOwn: 'Write your own…', send: 'Send', guessHint: 'Now guess what {name} picked.', guessWriteHint: 'Now guess what {name} wrote.',
     yourGuess: 'Type your guess…', yourAnswer: 'Type your answer…', theirGuess: 'Guess', matched: 'You matched!', differ: 'Different answers. Talk about it!',
     agreed: 'You agree!', disagreed: 'You pointed different ways. Tell them why!', typeMsg: 'Say something…',
-    noHistory: 'Revealed prompts will show up here.', signOut: 'Sign out', promptN: 'Prompt {n}', partnerReady: '{name} answered',
+    noHistory: 'Revealed prompts will show up here.', signOut: 'Sign out', promptN: 'Prompt {n}', deepShort: 'Standard', deepLong: 'Extended', deepCount: '{n} questions', deepProgress: 'Question {n} of {total}', partnerReady: '{name} answered',
     youGot: '+1 point', roomFull: 'Room', signupNote: 'Your profile stays on this device.', welcome: 'Create your profile',
     you: 'You', edit: 'Edit profile', yes: 'Yes', no: 'No',
     libTitle: 'Game Library', libSub: 'See how each game works before you play. No party needed.', libPlayers: 'players', libSample: 'Example: ', libLocked: 'Available at Spicy and up.', libNoSample: 'No example at this level yet.',
@@ -311,7 +311,7 @@ const UI = {
     writeOwn: 'Escreva a sua…', send: 'Enviar', guessHint: 'Agora adivinhe o que {name} escolheu.', guessWriteHint: 'Agora adivinhe o que {name} escreveu.',
     yourGuess: 'Digite seu palpite…', yourAnswer: 'Digite sua resposta…', theirGuess: 'Palpite', matched: 'Vocês combinaram!', differ: 'Respostas diferentes. Conversem!',
     agreed: 'Vocês concordam!', disagreed: 'Apontaram para lados diferentes. Expliquem!', typeMsg: 'Escreva algo…',
-    noHistory: 'As perguntas reveladas aparecem aqui.', signOut: 'Sair', promptN: 'Pergunta {n}', partnerReady: '{name} respondeu',
+    noHistory: 'As perguntas reveladas aparecem aqui.', signOut: 'Sair', promptN: 'Pergunta {n}', deepShort: 'Normal', deepLong: 'Estendido', deepCount: '{n} perguntas', deepProgress: 'Pergunta {n} de {total}', partnerReady: '{name} respondeu',
     youGot: '+1 ponto', roomFull: 'Sala', signupNote: 'Seu perfil fica neste aparelho.', welcome: 'Crie seu perfil',
     you: 'Você', edit: 'Editar perfil', yes: 'Sim', no: 'Não',
     libTitle: 'Biblioteca de jogos', libSub: 'Veja como cada jogo funciona antes de jogar. Não precisa de festa.', libPlayers: 'jogadores', libSample: 'Exemplo: ', libLocked: 'Disponível a partir de Picante.', libNoSample: 'Sem exemplo neste nível ainda.',
@@ -906,7 +906,7 @@ function renderBar() {
 }
 function renderStage(force) {
   const v = S.view;
-  const sig = JSON.stringify([v.phase, v.mode, v.card && v.card.id, v.answered, v.guessed, v.ready, v.heat, v.sips, v.audience, v.players.map((p) => p.id), v.reveal && v.reveal.cardId, v.winner, v.spot && v.spot.id, v.picks, v.inviting]);
+  const sig = JSON.stringify([v.phase, v.mode, v.played, v.rounds, v.card && v.card.id, v.answered, v.guessed, v.ready, v.heat, v.sips, v.audience, v.players.map((p) => p.id), v.reveal && v.reveal.cardId, v.winner, v.spot && v.spot.id, v.picks, v.inviting]);
   if (sig === S.sig && !force) return; S.sig = sig;
   { // sound cues for what just changed
     const me = v.players.find((p) => p.id === v.me), prev = S.snap || {}, cur = { card: v.card && v.card.id, phase: v.phase, score: me ? me.score : 0, answered: v.answered };
@@ -946,6 +946,9 @@ function renderStage(force) {
   });
 }
 const TAGS = { sweet: 'tagSweet', friends: 'tagFriends', spicy: 'tagSpicy' };
+function deepLength(v) {
+  return t(v.deepRounds > v.deepStandard ? 'deepLong' : 'deepShort');
+}
 function lobbyHtml(v) {
   const party = v.audience === 'friends';
   const n = v.players.length;
@@ -961,7 +964,7 @@ function lobbyHtml(v) {
     const why = n > hi ? t('upTo', { n: hi }) : n < lo ? t('unlockMore', { n: lo - n }) : '';
     const tags = [g.minHeat && v.heat < g.minHeat ? t('spicyLock') : '', g.sips && v.sips ? t('tagSips') : ''].filter(Boolean).join(' ');
     return `<button class="slim ${why ? 'off' : ''} ${mineOn && !host ? 'picked' : ''}" style="--c:${g.color}" ${why ? 'disabled' : `data-act="${host ? 'mode' : 'pick'}" data-v="${g.id}"`}><div class="ic">${g.icon}</div>
-      <div class="grow"><b>${esc(g.name[S.lang])}</b><span>${esc(g.desc[S.lang])}</span></div>${badge}${why || tags ? `<em>${why || tags}</em>` : ''}</button>`;
+      <div class="grow"><b>${esc(g.name[S.lang])}</b><span>${esc(g.desc[S.lang])}</span>${g.id === 'deep' && v.deepRounds ? `<span style="font-weight:800;margin-top:5px">${deepLength(v)} · ${t('deepCount', { n: v.deepRounds })}</span>` : ''}</div>${badge}${why || tags ? `<em>${why || tags}</em>` : ''}</button>`;
   }).join('');
   return `<div class="card"><div class="row"><div class="grow"><b>${t('roomLabel')} <span class="code">${esc(v.code)}</span></b><div class="muted">${party ? t('playersN', { n, max: v.maxPlayers }) : t('twoPlayers')}</div></div>
       ${v.private ? '' : `<button class="alt sm" data-act="copyCode">${t('copy')}</button>`}</div>
@@ -980,7 +983,10 @@ function lobbyHtml(v) {
 const nameList = (arr) => arr.map(esc).join(', ');
 function gameHtml(v) {
   const c = v.card, g = v.game, me = v.me;
-  const head = `<div class="tag"><span>${g.icon} ${esc(g.name)}</span><span style="margin-left:auto">${c.lvl ? t('level', { n: c.lvl }) + ' · ' + t('lvl' + c.lvl) : t('promptN', { n: v.played })}${v.rounds && !c.lvl ? ' / ' + v.rounds : ''}</span></div><div class="q">${whoHtml(c.text)}</div>`;
+  const progress = v.mode === 'deep' && v.rounds
+    ? `<div class="tag" style="margin-top:8px;flex-wrap:wrap"><span>${deepLength(v)}</span><span style="margin-left:auto">${t('deepProgress', { n: v.played, total: v.rounds })}</span></div>`
+    : '';
+  const head = `<div class="tag"><span>${g.icon} ${esc(g.name)}</span><span style="margin-left:auto">${c.lvl ? t('level', { n: c.lvl }) + ' · ' + t('lvl' + c.lvl) : t('promptN', { n: v.played })}${v.rounds && !c.lvl ? ' / ' + v.rounds : ''}</span></div>${progress}<div class="q">${whoHtml(c.text)}</div>`;
   // Batch only options already visible to this voter. Never send identities or targets.
   if (v.phase === 'guess' && !v.guessed[me]) {
     if (v.anon) fillGameTr(v.anon.map(a => a.text));
