@@ -45,7 +45,7 @@ const FRAMES = [
   { id: 'rainbow', price: 35, name: { en: 'Rainbow', pt: 'Arco-íris' } },
 ];
 const SKIPS_PER_WEEK = 2;
-const SPARKS = { round: 3, daily: 10, weekBonus: 15 };
+const SPARKS = { standard: 30, extended: 60, daily: 10, weekBonus: 15 };
 
 const dayNum = (dayStr) => Math.floor(Date.parse(dayStr + 'T00:00:00Z') / 86400000);
 const today = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
@@ -101,8 +101,9 @@ function completeDay(s, day) {
   s.sparks += SPARKS.daily + (s.streak % 7 === 0 ? SPARKS.weekBonus : 0);
 }
 
-function addRound(s, used) {
-  s.sparks += SPARKS.round;
+function addRound(s, used, earned) {
+  if (!Number.isSafeInteger(earned) || earned < 0) throw new Error('Invalid round reward');
+  s.sparks += earned;
   if (used) {
     for (const [mode, ids] of Object.entries(used)) {
       const set = new Set([...(s.seen[mode] || []), ...ids]);

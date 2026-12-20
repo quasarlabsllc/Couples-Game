@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#131316">
 <title>Between Us</title>
+<script>
+// Restore the device preference before first paint, including the mobile browser bar.
+function applyAppearance(light) {
+  document.documentElement.dataset.appearance = light ? 'light' : 'dark';
+  document.querySelector('meta[name="theme-color"]').content = light ? '#e9dfd4' : '#131316';
+}
+try { applyAppearance(localStorage.getItem('cg_appearance') === 'light'); }
+catch { applyAppearance(false); }
+</script>
 <style>
 :root{--bg:#131316;--bg2:#1b1b20;--card:#1f1f25;--card2:#2a2a32;--ink:#f6f6f8;--muted:#a3a3b2;--accent:#ff5fa0;--accent2:#8b7bff;--ok:#5ee0a0;--line:#31313b;--r:20px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -120,7 +129,7 @@ input[type=range]{padding:0;height:34px;border:0;background:transparent}
 .trbar{display:flex;gap:6px;align-items:center;overflow-x:auto;margin:4px 0 8px;font-size:13px}
 .trbar button{min-height:0;padding:6px 10px;font-size:12px}
 .who{display:inline-block;padding:0 8px;border-radius:999px;font-weight:800;line-height:1.35;white-space:nowrap}.who.x2{outline:2px dashed #fff;outline-offset:1px}
-.bubble .orig,.ans .orig{display:block;margin-top:4px;font-size:12px;opacity:.65;font-style:italic}
+.bubble .orig,.gamecard .orig{display:block;margin-top:4px;font-size:12px;opacity:.65;font-style:italic}
 .bubble.me{align-self:flex-end;background:#3a3a4a}
 .bubble small{display:block;color:var(--muted);font-size:11px;margin-bottom:2px}
 .hist{background:#121216;border-radius:14px;padding:10px 12px;font-size:14px}
@@ -184,6 +193,40 @@ label.field{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px;fo
 .nums{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin-top:10px}
 .nums button{min-height:44px;padding:0;border-radius:10px;background:#ffffff22;color:#fff;font-weight:900}
 .earn{font-size:13px;color:var(--muted);line-height:1.6}
+/* Warm paper surfaces. Keep the deck color as a tint instead of a bright solid fill. */
+:root[data-appearance="light"]{
+  color-scheme:light;--bg:#e9dfd4;--bg2:#f0e5d9;--card:#f8efe4;--card2:#e7d7ce;
+  --ink:#33272e;--muted:#66525a;--line:#cbb6ac;--accent:#ed87a4;--accent2:#745294;--ok:#217455;
+  --inset:#eee1d6;--shadow:0 6px 18px #59352c16;background:var(--bg)
+}
+[data-appearance="light"] :is(input:not([type=range]),textarea,select,.seg,.bubble,.hist,.pickers .e,.bub,.item,.keep){background:var(--inset)}
+[data-appearance="light"] :is(input,textarea)::placeholder{color:var(--muted);opacity:1}
+[data-appearance="light"] .bubble.me{background:#edd2d8}
+[data-appearance="light"] :is(.stat,.pchip,.tg,.slim em,.waiting,.tally,.rule,.ans,.nomatch){background:#643b4312}
+[data-appearance="light"] :is(.hero,.card.invite){background:linear-gradient(135deg,#f5ded6,#e9dce1)}
+[data-appearance="light"] :is(.gamecard,.tile,.slim){
+  color:var(--ink);box-shadow:var(--shadow);background:var(--card);
+  background:linear-gradient(145deg,color-mix(in srgb,var(--c) 26%,var(--card)),var(--card) 88%);
+  border:1px solid var(--line);border-top:4px solid var(--c);overflow-wrap:anywhere
+}
+[data-appearance="light"] :is(.slim.picked,.sw.sel){outline:2px solid var(--accent2)}
+[data-appearance="light"] :is(.choice,.nums button,.turn,.win){background:#faf0e4;color:var(--ink);border:1px solid #b89f99}
+[data-appearance="light"] :is(.choice,.nums button):active{background:#e5c7c4}
+[data-appearance="light"] .gamecard{
+  --field-bg:#f8efe4;--field-line:#b89f99;--action-bg:#563b55;--action-ink:#fff5ed;
+  --keep-bg:var(--card2);--keep-ink:var(--ink)
+}
+[data-appearance="light"] .gamecard .orig,[data-appearance="light"] .bubble .orig{opacity:1;color:var(--muted)}
+[data-appearance="light"] .flag{color:var(--ink)}
+[data-appearance="light"] .bar{background:#58384422}
+[data-appearance="light"] .bar i{background:var(--accent2)}
+[data-appearance="light"] .err{color:#942840}
+[data-appearance="light"] .toast:not(.chat){color:#fff5ed}
+.toolbar,.toolbar>.row{flex-wrap:wrap}
+.toolbar>.row{margin-left:auto;gap:5px;justify-content:flex-end}
+.toolbar>.row button.sm{padding:5px 9px;min-width:40px;min-height:40px}
+.appearance{display:inline-flex;gap:8px;align-items:center;justify-content:center}
+.appearance:focus-visible{outline:3px solid var(--accent2);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -322,10 +365,10 @@ Object.assign(UI.en, {
   noPartner: 'Add your partner as a friend to unlock your shared space: a daily question, a streak, Our Place and keepsakes.', addPartnerBelow: 'Find them below by username or friend code.',
   newParty: 'New party room', partyHint: 'Friends join with the code, no account needed. 3+ players unlock Funniest Answer and Who Said It.',
   placeSoonT: 'Our Place is coming soon', placeSoonB: 'We are building a shared home you can decorate together, room by room. Keep playing and check back soon.', placeTitle: 'Our Place', placeHint: 'Tap a spot to decorate. You both share one room and one sparks wallet.', themes: 'Wall & floor', frames: 'Your avatar frame', owned: 'Owned', useIt: 'Use', clearSpot: 'Clear this spot',
-  earnTitle: 'How to earn sparks', earnBody: 'Answer the daily question together: +10 · Every round you play together: +2 · Every 7-day streak: +15 bonus. You get 2 free skip days a week, so one busy day never breaks your streak.',
+  earnTitle: 'How to earn sparks', earnBody: 'Answer the daily question together: +10 · Play together: up to 30 per standard game or 60 for extended games. Earn as you go. Skipping in Spill or Sip earns none · Every 7-day streak: +15 bonus. You get 2 free skip days a week, so one busy day never breaks your streak.',
   keepsTitle: 'Keepsakes', keepsEmpty: 'Tap ⭐ Keep on any answer you want to remember. They land here for both of you.', remove: 'Remove',
   shelfCouple: '💞 Couples games', shelfParty: '🎉 Party games', playingAs: 'Playing as', switchTo: 'Switch to {w}', tagSips: '🍺 sips', tagSpicy: '🔥 spicy',
-  meldYour: '🧠 Your secret spot is {n}. Give a clue that points there.', meldCluePh: 'One word or a short clue', meldWait: '{name} is thinking of a clue…', meldGuess: 'Clue: “{clue}”. Where on the scale?', meldWaitG: 'Waiting for guesses…', meldTarget: '🎯 Secret spot: {n}', meldScore: 'Exact = 3 · off by 1 = 2 · off by 2 = 1',
+  meldYour: '🧠 Your secret spot is {n}. Give a clue that points there.', meldCluePh: 'One word or a short clue', meldWait: '{name} is thinking of a clue…', meldGuess: 'Where on the scale? <br>💬 {clue}', meldWaitG: 'Waiting for guesses…', meldTarget: '🎯 Secret spot: {n}', meldScore: 'Exact = 3 · off by 1 = 2 · off by 2 = 1',
   funnyVote: 'Vote for the funniest one (not yours).', votes: '😂 {n}', funnyWin: '😂 Funniest: {names}', ruleMeld: '🍺 Off by 3 or more = sip. Nobody close = clue giver sips.', ruleFunny: '🍺 No votes = sip.',
   nextDayPreview: '⏭ Preview: jump to tomorrow', trLabel: '🌐 Translate', trOff: 'Off', original: 'Original', trFail: 'Translation is not available right now.', missed: '❌ missed', ptsN: '+{n} points', saidAloud: '🗣 I said it out loud', saidAloudT: '🗣 Said it out loud', storyTime: '📖 Only {name}! Story time: tell it or sip.', spicyLock: '🌶 Needs Spicy', spicyNeeded: 'Spill or Sip plays at Spicy or Naughty. Switch the heat to Spicy?', switchHeat: 'Switch to Spicy', twoPlayers: '2 players', unlockMore: 'invite {n} more',
 });
@@ -336,10 +379,10 @@ Object.assign(UI.pt, {
   noPartner: 'Adicione seu amor como amigo para liberar o espaço de vocês: pergunta do dia, sequência, Nosso Cantinho e lembranças.', addPartnerBelow: 'Encontre abaixo pelo usuário ou código de amigo.',
   newParty: 'Nova sala de festa', partyHint: 'Amigos entram com o código, sem precisar de conta. Com 3+ jogadores libera Resposta Mais Engraçada e Quem Disse.',
   placeSoonT: 'O Nosso Cantinho chega em breve', placeSoonB: 'Estamos construindo uma casa compartilhada para vocês decorarem juntos, cômodo por cômodo. Continuem jogando e voltem em breve.', placeTitle: 'Nosso Cantinho', placeHint: 'Toque num lugar para decorar. Vocês dividem um cantinho e uma carteira de faíscas.', themes: 'Parede e piso', frames: 'Moldura do seu avatar', owned: 'Seu', useIt: 'Usar', clearSpot: 'Limpar este lugar',
-  earnTitle: 'Como ganhar faíscas', earnBody: 'Responder a pergunta do dia juntos: +10 · Cada rodada jogada juntos: +2 · A cada 7 dias seguidos: +15 de bônus. Vocês têm 2 folgas por semana, então um dia corrido não quebra a sequência.',
+  earnTitle: 'Como ganhar faíscas', earnBody: 'Responder a pergunta do dia juntos: +10 · Joguem juntos: até 30 por partida normal ou 60 por partida estendida. Ganhem a cada rodada. Pular em Conta ou Bebe não rende faíscas · A cada 7 dias seguidos: +15 de bônus. Vocês têm 2 folgas por semana, então um dia corrido não quebra a sequência.',
   keepsTitle: 'Lembranças', keepsEmpty: 'Toque em ⭐ Guardar em qualquer resposta que queiram lembrar. Elas ficam aqui para os dois.', remove: 'Remover',
   shelfCouple: '💞 Jogos de casal', shelfParty: '🎉 Jogos de festa', playingAs: 'Jogando como', switchTo: 'Mudar para {w}', tagSips: '🍺 goles', tagSpicy: '🔥 ousado',
-  meldYour: '🧠 Seu ponto secreto é {n}. Dê uma dica que aponte pra lá.', meldCluePh: 'Uma palavra ou dica curta', meldWait: '{name} está pensando numa dica…', meldGuess: 'Dica: “{clue}”. Onde fica na escala?', meldWaitG: 'Esperando os palpites…', meldTarget: '🎯 Ponto secreto: {n}', meldScore: 'Na mosca = 3 · errou por 1 = 2 · por 2 = 1',
+  meldYour: '🧠 Seu ponto secreto é {n}. Dê uma dica que aponte pra lá.', meldCluePh: 'Uma palavra ou dica curta', meldWait: '{name} está pensando numa dica…', meldGuess: 'Onde fica na escala? <br>💬 {clue}', meldWaitG: 'Esperando os palpites…', meldTarget: '🎯 Ponto secreto: {n}', meldScore: 'Na mosca = 3 · errou por 1 = 2 · por 2 = 1',
   funnyVote: 'Vote na mais engraçada (não a sua).', votes: '😂 {n}', funnyWin: '😂 Mais engraçada: {names}', ruleMeld: '🍺 Errou por 3 ou mais = bebe. Ninguém chegou perto = quem deu a dica bebe.', ruleFunny: '🍺 Sem votos = bebe.',
   nextDayPreview: '⏭ Prévia: pular para amanhã', trLabel: '🌐 Traduzir', trOff: 'Não', original: 'Original', trFail: 'A tradução não está disponível agora.', missed: '❌ errou', ptsN: '+{n} pontos', saidAloud: '🗣 Falei em voz alta', saidAloudT: '🗣 Falou em voz alta', storyTime: '📖 Só {name}! Hora da história: conta ou bebe.', spicyLock: '🌶 Só no Ousado', spicyNeeded: 'Conta ou Bebe é jogado no Ousado ou Safado. Mudar para Ousado?', switchHeat: 'Mudar para Ousado', twoPlayers: '2 jogadores', unlockMore: 'chame +{n}',
 });
@@ -376,6 +419,13 @@ const SFX = {
 function sfx(name) {
   if (muted()) return;
   try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); SFX[name] && SFX[name](); } catch (e) { /* no audio available */ }
+}
+function appearanceLabel() { return S.lang === 'pt' ? 'Modo claro suave' : 'Soft light mode'; }
+function appearanceIcon(light) { return light ? '🌙' : '☀️'; }
+function appearanceBtn(full = false) {
+  const light = document.documentElement.dataset.appearance === 'light';
+  const label = appearanceLabel();
+  return `<button type="button" class="appearance ghost sm${full ? ' wide' : ''}" data-act="toggleAppearance" aria-pressed="${light}" aria-label="${label}" title="${label}"><span aria-hidden="true">${appearanceIcon(light)}</span>${full ? label : ''}</button>`;
 }
 function muteBtn() { return `<button class="ghost sm" data-act="toggleMute" title="Sound">${muted() ? '🔇' : '🔊'}</button>`; }
 
@@ -475,6 +525,7 @@ function renderProfile(mode) {
   app.innerHTML = `${header}
     <div class="card">
       <h2>${mode === 'edit' ? t('settingsTitle') : t('welcome')}</h2>
+      ${appearanceBtn(true)}
       <div class="center">
         <div id="avPrev">${avatar({ photo: showPhoto ? d.photo : null, avatar: d.avatar, color: d.color }, 'lg')}</div>
         <div class="photo-actions">
@@ -517,7 +568,7 @@ function renderAuth() {
   const back = (to) => `<button class="ghost sm" data-act="authGo" data-v="${to}" style="margin-bottom:8px">← ${t('back')}</button>`;
   let h = '';
   if (A.step === 'welcome') {
-    h = `<div class="brand"><div class="logo">💞</div><div><h1>Between Us</h1><div class="muted">${t('tagline')}</div></div></div>
+    h = `<div class="brand"><div class="logo">💞</div><div><h1>Between Us</h1><div class="muted">${t('tagline')}</div></div>${appearanceBtn()}</div>
       <div class="card"><h2>${t('welcome2')}</h2><p class="muted">${t('welcomeSub')}</p>
       <button class="wide" style="margin-top:10px" data-act="authGo" data-v="register">${t('createAccount')}</button>
       <button class="alt wide" style="margin-top:10px" data-act="authGo" data-v="login">${t('logIn')}</button>
@@ -620,9 +671,9 @@ function renderHome() {
   stopPolling();
   const w = world();
   app.innerHTML = `
-    <div class="top">
+    <div class="top toolbar">
       <div class="brand" style="margin:6px 0"><div class="logo">💞</div><h1 style="font-size:24px">Between Us</h1></div>
-      <div class="row">${muteBtn()}${bugBtn()}<button class="ghost sm" data-act="editProfile">${avatar(S.me, 'sm')}</button></div>
+      <div class="row">${appearanceBtn()}${muteBtn()}${bugBtn()}<button class="ghost sm" data-act="editProfile">${avatar(S.me, 'sm')}</button></div>
     </div>
     <div class="seg big"><button class="${w === 'couple' ? 'on' : ''}" data-act="setWorld" data-v="couple">${t('worldCouple')}</button><button class="${w === 'friends' ? 'on' : ''}" data-act="setWorld" data-v="friends">${t('worldParty')}</button></div>
     <div id="invites"></div>
@@ -656,13 +707,13 @@ function renderHome() {
 }
 const LIB_RULES = {
  truths: { en: ['Each round, you both get the same question.', 'Tap one answer, or write your own.', 'Then compare: where did you match?'], pt: ['Em cada rodada, vocês recebem a mesma pergunta.', 'Toque numa resposta ou escreva a sua.', 'Depois comparem: onde vocês combinaram?'] },
- deep: { en: ['Pick a level, from easy to real.', 'Each of you writes an answer in your own words.', 'Read them out and talk. No scoring.'], pt: ['Escolha um nível, do leve ao profundo.', 'Cada um escreve uma resposta com as próprias palavras.', 'Leiam em voz alta e conversem. Sem pontos.'] },
+ deep: { en: ['Questions get deeper across three levels.', 'Each of you writes an answer in your own words.', 'Compare answers. You earn stars together.'], pt: ['As perguntas se aprofundam em três níveis.', 'Cada um escreve uma resposta com as próprias palavras.', 'Comparem as respostas. Vocês ganham estrelas juntos.'] },
  meld: { en: ['One of you gets a secret spot on a scale.', 'Give a clue for that spot.', 'The other guesses the spot. Closer is better.'], pt: ['Um de vocês recebe um ponto secreto numa escala.', 'Dê uma dica para esse ponto.', 'O outro tenta adivinhar o ponto. Quanto mais perto, melhor.'] },
  guess: { en: ['One of you picks an answer to a question.', 'The other guesses what was picked.', 'Take turns in the spotlight.'], pt: ['Um de vocês escolhe uma resposta para a pergunta.', 'O outro tenta adivinhar o que foi escolhido.', 'Revezem-se no holofote.'] },
  ttl: { en: ['Write two true things about yourself and one lie.', 'Your partner guesses which one is the lie.', 'Take turns.'], pt: ['Escreva duas verdades sobre você e uma mentira.', 'Seu par adivinha qual é a mentira.', 'Revezem-se.'] },
  wyr: { en: ['Two choices appear. Pick one.', 'Then see who picked what.', 'With sips on, the minority drinks.'], pt: ['Aparecem duas opções. Escolha uma.', 'Depois veja quem escolheu o quê.', 'Com goles ligados, a minoria bebe.'] },
  nhie: { en: ['Everyone starts with five fingers up.', 'Read a statement. If it is true for you, fold one finger.', 'Last one with fingers up wins.'], pt: ['Todos começam com cinco dedos levantados.', 'Leia uma frase. Se for verdade para você, abaixe um dedo.', 'Quem sobrar com dedos levantados vence.'] },
- spill: { en: ['One person sits in the hot seat.', 'They answer the spicy question, or sip.', 'Others bet whether they answer or sip.'], pt: ['Uma pessoa senta no banquinho quente.', 'Ela responde a pergunta picante, ou bebe.', 'Os outros apostam se ela responde ou bebe.'] },
+ spill: { en: ['One person sits in the hot seat.', 'They answer the spicy question, or sip.', 'Then the next person takes a turn.'], pt: ['Uma pessoa senta no banquinho quente.', 'Ela responde a pergunta picante, ou bebe.', 'Depois é a vez da próxima pessoa.'] },
  funny: { en: ['Everyone answers the same prompt.', 'Everyone votes for the answer that made them laugh.', 'See who got the most laughs.'], pt: ['Todos respondem a mesma pergunta.', 'Todos votam na resposta que fez rir.', 'Veja quem levou mais risadas.'] },
  mlt: { en: ['A prompt appears: "Who is most likely to…"', 'Everyone points at who fits best.', 'With sips on, the most votes drink.'], pt: ['Aparece: "Quem é mais provável de…"', 'Todos apontam quem combina mais.', 'Com goles ligados, quem recebeu mais votos bebe.'] },
  who: { en: ['Everyone writes an answer to the prompt.', 'The answers are shown without names.', 'Match each answer to its author.'], pt: ['Todos escrevem uma resposta para a pergunta.', 'As respostas aparecem sem nomes.', 'Descubra quem escreveu cada resposta.'] }
@@ -843,8 +894,8 @@ function renderBar() {
   setTitleCount(n);
   const nh = v.mode === 'nhie';
   const html = `
-    <div class="top"><button class="ghost sm" data-act="home">← ${t('back')}</button>
-      <div class="row">${S.me && S.me.admin && v.audience === 'friends' ? '<button class="alt sm" data-act="botsRoom" title="Add test bots">🤖+</button>' : ''}${muteBtn()}${bugBtn()}<button class="alt sm" data-act="openHistory" title="${t('lookBack')}">📜</button>
+    <div class="top toolbar"><button class="ghost sm" data-act="home">← ${t('back')}</button>
+      <div class="row">${S.me && S.me.admin && v.audience === 'friends' ? '<button class="alt sm" data-act="botsRoom" title="Add test bots">🤖+</button>' : ''}${appearanceBtn()}${muteBtn()}${bugBtn()}<button class="alt sm" data-act="openHistory" title="${t('lookBack')}">📜</button>
       ${v.mode ? `<button class="alt sm" data-act="askLobby">🏠 ${t('lobbyBtn')}</button>` : ''}
       <button class="alt sm" data-act="openChat">💬${n ? `<span class="badge">${n}</span>` : ''}</button></div></div>
     <div class="card players">
@@ -930,6 +981,11 @@ const nameList = (arr) => arr.map(esc).join(', ');
 function gameHtml(v) {
   const c = v.card, g = v.game, me = v.me;
   const head = `<div class="tag"><span>${g.icon} ${esc(g.name)}</span><span style="margin-left:auto">${c.lvl ? t('level', { n: c.lvl }) + ' · ' + t('lvl' + c.lvl) : t('promptN', { n: v.played })}${v.rounds && !c.lvl ? ' / ' + v.rounds : ''}</span></div><div class="q">${whoHtml(c.text)}</div>`;
+  // Batch only options already visible to this voter. Never send identities or targets.
+  if (v.phase === 'guess' && !v.guessed[me]) {
+    if (v.anon) fillGameTr(v.anon.map(a => a.text));
+    if (v.ttl && !v.isSpot) fillGameTr(v.ttl.statements);
+  }
   let body = '';
   const waitFor = () => `<div class="waiting"><span class="dot"></span><span>${t('sent')}. ${t('waitingMany', { names: nameList(v.waitingOn) })}</span></div>`;
   const tname = v.target ? v.target.name : v.partnerName;
@@ -939,13 +995,13 @@ function gameHtml(v) {
   const scale = (marks) => `<div class="scale"><div class="ends"><span>◀ ${whoHtml(c.ends[0])}</span><span>${whoHtml(c.ends[1])} ▶</span></div><div class="track">${marks.map((m) => `<span class="mk ${m.t ? 't' : ''}" style="left:${(m.n - 1) / 9 * 92 + 4}%">${m.label}</span>`).join('')}</div></div>`;
   if (c.type === 'meld' && v.phase === 'answer') {
     body = rule + (v.isSpot ? `<div class="turn">${t('meldYour', { n: v.meldTarget })}</div>` + scale([{ n: v.meldTarget, t: 1, label: v.meldTarget }])
-      + `<div class="row" style="margin-top:12px"><input id="writeIn" autocomplete="off" maxlength="40" placeholder="${t('meldCluePh')}" style="background:#00000044;border-color:#ffffff33"><button style="background:#fff;color:#2a1a4a" data-act="sendWrite">${t('send')}</button></div>`
+      + `<div class="row" style="margin-top:12px"><input id="writeIn" autocomplete="off" maxlength="40" placeholder="${t('meldCluePh')}" style="background:var(--field-bg,#00000044);border-color:var(--field-line,#ffffff33)"><button style="background:var(--action-bg,#fff);color:var(--action-ink,#2a1a4a)" data-act="sendWrite">${t('send')}</button></div>`
       : scale([]) + `<div class="waiting"><span class="dot"></span><span>${t('meldWait', { name: esc(spotName) })}</span></div>`);
   } else if (c.type === 'meld' && v.phase === 'guess') {
-    body = rule + (v.isSpot ? scale([]) + `<div class="turn">${t('meldWaitG')}</div>` : `<div class="turn">${t('meldGuess', { clue: esc(v.meldClue) })}</div>` + scale([])
+    body = rule + (v.isSpot ? scale([]) + `<div class="turn">${t('meldWaitG')}</div>` : `<div class="turn">${t('meldGuess', { clue: typedHtml(v.meldClue, v.spot?.id) })}</div>` + scale([])
       + (v.guessed[me] ? waitFor() : `<div class="nums">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<button data-act="meldPick" data-n="${n}">${n}</button>`).join('')}</div><p class="hint">${t('meldScore')}</p>`));
   } else if (c.type === 'funny' && v.phase === 'guess') {
-    body = rule + (v.guessed[me] ? waitFor() : `<p class="hint">${t('funnyVote')}</p><div class="choices">${(v.anon || []).map((a) => `<button class="choice" data-act="funnyVote" data-k="${a.k}">${esc(a.text)}</button>`).join('')}</div>`);
+    body = rule + (v.guessed[me] ? waitFor() : `<p class="hint">${t('funnyVote')}</p><div class="choices">${(v.anon || []).map((a) => `<button class="choice" data-act="funnyVote" data-k="${a.k}">${typedHtml(a.text)}</button>`).join('')}</div>`);
   } else if (c.type === 'whosaid' && v.phase === 'guess') {
     if (v.guessed[me]) body = waitFor();
     else {
@@ -953,16 +1009,16 @@ function gameHtml(v) {
       if (!S.assign || S.assign.key !== key) S.assign = { key, map: {} };
       const others = v.players.filter((p) => p.id !== me);
       const done = v.anon.every((a) => S.assign.map[a.k]);
-      body = `<p class="hint">${t('whoHint')}</p>` + v.anon.map((a, i) => `<div class="tally"><div><b>${t('whoAnon', { n: i + 1 })}</b></div><div class="t" style="font-size:17px;font-weight:700;margin:4px 0 8px">${esc(a.text)}</div>
+      body = `<p class="hint">${t('whoHint')}</p>` + v.anon.map((a, i) => `<div class="tally"><div><b>${t('whoAnon', { n: i + 1 })}</b></div><div class="t" style="font-size:17px;font-weight:700;margin:4px 0 8px">${typedHtml(a.text)}</div>
         <div class="row wrap">${others.map((p) => `<button class="sm ${S.assign.map[a.k] === p.id ? '' : 'alt'}" data-act="assign" data-k="${a.k}" data-p="${p.id}">${esc(p.name)}</button>`).join('')}</div></div>`).join('')
-        + `<button class="wide" style="margin-top:14px;background:#fff;color:#2a1a4a" data-act="submitWho" ${done ? '' : 'disabled'}>${t('whoSubmit')}</button>`;
+        + `<button class="wide" style="margin-top:14px;background:var(--action-bg,#fff);color:var(--action-ink,#2a1a4a)" data-act="submitWho" ${done ? '' : 'disabled'}>${t('whoSubmit')}</button>`;
     }
   } else if (c.type === 'ttl' && v.phase === 'answer') {
     const tkey = c.id + ':' + v.played; if (!S.ttl || S.ttl.key !== tkey) S.ttl = { key: tkey, lie: -1 };
-    body = rule + (v.isSpot ? `<div class="turn">${t('ttlYour')}</div><p class="hint">${t('ttlHint')}</p>` + [0, 1, 2].map((n) => `<div class="row" style="margin-top:8px"><input class="ttlIn" id="ttl${n}" maxlength="140" placeholder="${t('ttlPh', { n: n + 1 })}" style="background:#00000044;border-color:#ffffff33"><button class="sm ${S.ttl.lie === n ? '' : 'alt'}" data-act="ttlLie" data-n="${n}">🤥</button></div>`).join('') + `<button class="wide" style="margin-top:14px;background:#fff;color:#2a1a4a" data-act="ttlSend">${t('ttlSubmit')}</button>`
+    body = rule + (v.isSpot ? `<div class="turn">${t('ttlYour')}</div><p class="hint">${t('ttlHint')}</p>` + [0, 1, 2].map((n) => `<div class="row" style="margin-top:8px"><input class="ttlIn" id="ttl${n}" maxlength="140" placeholder="${t('ttlPh', { n: n + 1 })}" style="background:var(--field-bg,#00000044);border-color:var(--field-line,#ffffff33)"><button class="sm ${S.ttl.lie === n ? '' : 'alt'}" data-act="ttlLie" data-n="${n}">🤥</button></div>`).join('') + `<button class="wide" style="margin-top:14px;background:var(--action-bg,#fff);color:var(--action-ink,#2a1a4a)" data-act="ttlSend">${t('ttlSubmit')}</button>`
       : `<div class="turn">${t('theirTurn', { name: esc(spotName) })}</div><div class="waiting"><span class="dot"></span><span>${t('waitingMany', { names: esc(spotName) })}</span></div>`);
   } else if (c.type === 'ttl' && v.phase === 'guess') {
-    body = rule + (v.isSpot ? `<div class="turn">${t('ttlWait')}</div>` : `<div class="turn">${t('ttlPick')}</div>` + (v.guessed[me] ? waitFor() : `<div class="choices">${(v.ttl ? v.ttl.statements : []).map((x, i) => `<button class="choice" data-act="ttlPick" data-i="${i}">${esc(x)}</button>`).join('')}</div>`));
+    body = rule + (v.isSpot ? `<div class="turn">${t('ttlWait')}</div>` : `<div class="turn">${t('ttlPick')}</div>` + (v.guessed[me] ? waitFor() : `<div class="choices">${(v.ttl ? v.ttl.statements : []).map((x, i) => `<button class="choice" data-act="ttlPick" data-i="${i}">${typedHtml(x, v.spot?.id)}</button>`).join('')}</div>`));
   } else if (c.type === 'hotseat' && v.phase === 'answer') {
     body = rule + (v.isSpot ? `<div class="turn">${t('hotYour')}</div>` + answerForm(c, false) : `<div class="turn">${t('theirTurn', { name: esc(spotName) })}</div><div class="waiting"><span class="dot"></span><span>${t('waitingMany', { names: esc(spotName) })}</span></div>`);
   } else if (c.type === 'hotseat' && v.phase === 'guess') {
@@ -993,22 +1049,29 @@ function gameHtml(v) {
     }
     if (c.type === 'ttl' && R.ttl) {
       const fooled = rows.filter((r) => r.role === 'guesser' && !r.point).length;
-      extra += `<div class="tally">${R.ttl.statements.map((x, i) => `<div class="row" style="margin:4px 0"><span class="grow">${esc(x)}</span><b>${i === R.ttl.lie ? '🤥 ' + t('ttlLie') : '✅ ' + t('ttlTruth')}</b></div>`).join('')}</div><div class="match">${t('ttlFooled', { n: fooled })}</div>`;
+      extra += `<div class="tally">${R.ttl.statements.map((x, i) => `<div class="row" style="margin:4px 0"><span class="grow">${typedHtml(x, R.spot)}</span><b>${i === R.ttl.lie ? '🤥 ' + t('ttlLie') : '✅ ' + t('ttlTruth')}</b></div>`).join('')}</div><div class="match">${t('ttlFooled', { n: fooled })}</div>`;
     }
     if (c.type === 'meld' && R.meld) extra += scale([...rows.filter((r) => r.role === 'guesser' && r.n).map((r) => ({ n: r.n, label: esc(r.name.slice(0, 1)) })), { n: R.meld.target, t: 1, label: R.meld.target }]) + `<div class="match">${t('meldTarget', { n: R.meld.target })} · 💬 ${typedHtml(R.meld.clue, (rows.find((x) => x.role === 'spot') || {}).id)}</div>`;
     if (c.type === 'funny' && R.top && R.top.length) extra += `<div class="match">${t('funnyWin', { names: nameList(R.top) })}</div>`;
+    const answerText = (row) => {
+      if (c.type === 'meld' && row.role === 'spot') return '💬 ' + typedHtml(R.meld.clue, row.id);
+      if (c.type === 'ttl') return typedHtml(row.answer, R.spot);
+      if (['funny', 'whosaid', 'write', 'write_guess', 'pick_write'].includes(c.type) ||
+          (c.type === 'hotseat' && row.role === 'spot' && !row.skipped)) return typedHtml(row.answer, row.id);
+      return esc(row.answer ?? '—');
+    };
     const nh = c.type === 'nhie';
     body = `<div id="rows">` + rows.map((r) => { const p = v.players.find((x) => x.id === r.id);
       const mark = v.sips && r.drink ? ` · ${t('drink')}` : '';
       const label = c.type === 'funny' ? t('votes', { n: r.votes }) : c.type === 'meld' ? (r.role === 'spot' ? '🧠' : '🎯') : c.type === 'ttl' ? (r.role === 'spot' ? '✍️' : t('bet')) : c.type === 'spotlight' ? (r.role === 'spot' ? `🎯 ${t('spotPicked')}` : `${t('guessAbout', { name: esc(r.about) })}`) : c.type === 'hotseat' ? (r.role === 'spot' ? t('hotSeat') : t('listening')) : '';
-      return `<div class="ans">${avatar(p, 'sm')}<div class="grow"><b>${esc(r.name)}${nh && r.fingers != null ? ` · ✋ ${r.fingers}` : ''}${label ? ` · ${label}` : ''}</b><div class="t">${['hotseat', 'meld', 'write', 'write_guess', 'pick_write'].includes(c.type) ? typedHtml(r.answer, r.id) : esc(r.answer ?? '—')}${(c.type === 'spotlight' || c.type === 'ttl' || c.type === 'meld') && r.role === 'guesser' ? (r.point ? ' ✅ ' + (r.point > 1 ? t('ptsN', { n: r.point }) : t('youGot')) : ' · ' + t('missed')) : ''}${mark}</div>
+      return `<div class="ans">${avatar(p, 'sm')}<div class="grow"><b>${esc(r.name)}${nh && r.fingers != null ? ` · ✋ ${r.fingers}` : ''}${label ? ` · ${label}` : ''}</b><div class="t">${answerText(r)}${(c.type === 'spotlight' || c.type === 'ttl' || c.type === 'meld') && r.role === 'guesser' ? (r.point ? ' ✅ ' + (r.point > 1 ? t('ptsN', { n: r.point }) : t('youGot')) : ' · ' + t('missed')) : ''}${mark}</div>
       ${c.type === 'whosaid' ? `<div class="hint">✅ ${t('whoRight', { n: r.right })}</div>` : ''}
       ${!['spotlight', 'hotseat', 'ttl', 'meld', 'funny'].includes(c.type) && r.guess != null ? `<div class="hint">${t('guessAbout', { name: esc(r.about) })}: ${esc(r.guess)} ${r.point ? '✅ ' + t('youGot') : ''}</div>` : ''}</div></div>`; }).join('') + `</div>` + extra;
     if (v.phase === 'over') {
       body += `<div class="win">${v.winner ? t('winnerIs', { name: esc(v.winner.name) }) : v.ended === 'limit' ? t(!v.coop && v.players.some((p) => p.score > 0) ? 'tieDone' : 'gameDone') : t('noWinner')}</div>
-        <button class="wide" style="margin-top:14px;background:#fff;color:#2a1a4a" data-act="mode" data-v="${esc(v.mode)}">${t('playAgain')}</button>`;
+        <button class="wide" style="margin-top:14px;background:var(--action-bg,#fff);color:var(--action-ink,#2a1a4a)" data-act="mode" data-v="${esc(v.mode)}">${t('playAgain')}</button>`;
     } else {
-      body += `<div class="row" style="margin-top:16px">${v.players.length === 2 ? `<button class="alt" style="background:#ffffff26;color:#fff" data-act="keepRound">${t('keepIt')}</button>` : ''}<button class="grow" style="background:#fff;color:#2a1a4a" data-act="next">${t('next')} →</button></div>`;
+      body += `<div class="row" style="margin-top:16px">${v.players.length === 2 ? `<button class="alt" style="background:var(--keep-bg,#ffffff26);color:var(--keep-ink,#fff)" data-act="keepRound">${t('keepIt')}</button>` : ''}<button class="grow" style="background:var(--action-bg,#fff);color:var(--action-ink,#2a1a4a)" data-act="next">${t('next')} →</button></div>`;
     }
   }
   return `<div class="gamecard" style="--c:${g.color}">${head}${body}<div class="center votes"><button class="flag" data-act="vote" data-v="1" data-id="${esc(c.id)}" aria-label="Good prompt">${t('like')}</button><button class="flag" data-act="vote" data-v="-1" data-id="${esc(c.id)}" aria-label="Bad prompt">${t('flag')}</button></div></div>`;
@@ -1016,13 +1079,13 @@ function gameHtml(v) {
 function answerForm(c, isGuess) {
   let html = '';
   if (c.type === 'hotseat' && !isGuess) {
-    return `<div class="row" style="margin-top:12px"><input id="writeIn" autocomplete="off" maxlength="280" placeholder="${t('yourAnswer')}" style="background:#00000044;border-color:#ffffff33"><button style="background:#fff;color:#2a1a4a" data-act="sendWrite">${t('answerBtn')}</button></div>
+    return `<div class="row" style="margin-top:12px"><input id="writeIn" autocomplete="off" maxlength="280" placeholder="${t('yourAnswer')}" style="background:var(--field-bg,#00000044);border-color:var(--field-line,#ffffff33)"><button style="background:var(--action-bg,#fff);color:var(--action-ink,#2a1a4a)" data-act="sendWrite">${t('answerBtn')}</button></div>
       <div class="row" style="margin-top:10px"><button class="alt grow" data-act="skipHot">${t('skipBtn')}</button></div>`;
   }
   if (c.choices) html += `<div class="choices">${c.choices.map((x, i) => `<button class="choice" data-act="choose" data-idx="${i}">${esc(x.label)}</button>`).join('')}</div>`;
   if (c.type === 'write' || c.type === 'write_guess' || c.type === 'pick_write' || c.type === 'whosaid' || c.type === 'funny') {
     if (c.type === 'pick_write') html += `<div class="or">— ${t('writeOwn')} —</div>`;
-    html += `<div class="row" style="margin-top:12px"><input id="writeIn" autocomplete="off" maxlength="280" placeholder="${c.type === 'pick_write' ? t('writeOwn') : isGuess ? t('yourGuess') : t('yourAnswer')}" style="background:#00000044;border-color:#ffffff33"><button style="background:#fff;color:#2a1a4a" data-act="sendWrite">${t('send')}</button></div>`;
+    html += `<div class="row" style="margin-top:12px"><input id="writeIn" autocomplete="off" maxlength="280" placeholder="${c.type === 'pick_write' ? t('writeOwn') : isGuess ? t('yourGuess') : t('yourAnswer')}" style="background:var(--field-bg,#00000044);border-color:var(--field-line,#ffffff33)"><button style="background:var(--action-bg,#fff);color:var(--action-ink,#2a1a4a)" data-act="sendWrite">${t('send')}</button></div>`;
   }
   return html;
 }
@@ -1062,11 +1125,17 @@ function fillGameTr(texts) {
   const to = trTarget(); if (!to) return;
   const need = [...new Set(texts)].filter((x) => x && !S.tr[to + '|' + x] && !gameTrPending.has(to + '|' + x)).slice(0, 20);
   if (!need.length) return;
+  const stage = document.getElementById('stage'), view = S.view;
+  const current = () => stage && stage.isConnected && S.view?.code === view.code &&
+    S.view.phase === view.phase && S.view.card?.id === view.card?.id && trTarget() === to;
   need.forEach((x) => gameTrPending.add(to + '|' + x));
   api('POST', '/api/translate', { texts: need, to }).then((r) => {
     need.forEach((txt, i) => { S.tr[to + '|' + txt] = r.translations[i]; gameTrPending.delete(to + '|' + txt); });
-    renderStage(true);
-  }).catch(() => { need.forEach((txt) => { S.tr[to + '|' + txt] = { text: txt, from: to }; gameTrPending.delete(to + '|' + txt); }); });
+    if (current()) renderStage(true);
+  }).catch(() => {
+    need.forEach(txt => gameTrPending.delete(to + '|' + txt));
+    if (current() && !S.trWarned) { S.trWarned = true; toast(t('trFail')); }
+  });
 }
 // Typed answer from another player, shown in the viewer's language with the original underneath.
 // Names inside prompts come as ⟦a|color|name|x⟧ markers: draw them as chips in each player's color; keep plain text for Keep
@@ -1155,7 +1224,9 @@ const handlers = {
   async addUser(el) { try { await api('POST', '/api/friends/request', { userId: el.dataset.id }); el.disabled = true; el.textContent = '✓'; loadHome(); } catch (e) { toast(e.message); } },
   assign(el) { S.assign.map[el.dataset.k] = el.dataset.p; renderStage(true); },
   skipHot() { roomAct('submit', { skip: true }); },
-  setTr(el) { localStorage.setItem('cg_tr', el.dataset.v); renderTrBar(); renderChatList(); },
+  setTr(el) { localStorage.setItem('cg_tr', el.dataset.v); renderTrBar(); renderChatList();
+    if (S.view && ['guess', 'reveal', 'over'].includes(S.view.phase) && document.getElementById('stage')) renderStage(true);
+  },
   saidAloud() { roomAct('submit', { t: t('saidAloudT') }); },
   async confirmHeatMode() { closeSheet(); await roomAct('heat', { heat: 1 }); roomAct('mode', { mode: S.pendingMode }); },
   ttlLie(el) { const vals = [0, 1, 2].map((n) => document.getElementById('ttl' + n).value); S.ttl.lie = +el.dataset.n; renderStage(true); vals.forEach((x, n) => { const e = document.getElementById('ttl' + n); if (e) e.value = x; }); },
@@ -1215,6 +1286,15 @@ const handlers = {
   choose(el) { sendAct('choose', el); },
   sendWrite() { sendAct('sendWrite'); },
   sendChat() { sendAct('sendChat'); },
+  toggleAppearance() {
+    const light = document.documentElement.dataset.appearance !== 'light';
+    applyAppearance(light);
+    try { localStorage.setItem('cg_appearance', light ? 'light' : 'dark'); } catch { /* session only */ }
+    document.querySelectorAll('[data-act="toggleAppearance"]').forEach(button => {
+      button.setAttribute('aria-pressed', String(light));
+      button.querySelector('span').textContent = appearanceIcon(light);
+    });
+  },
   toggleMute(el) { try { localStorage.setItem('cg_mute', muted() ? '0' : '1'); } catch (e) { /* ignore */ } el.textContent = muted() ? '🔇' : '🔊'; sfx('sent'); S.barHtml = ''; },
   openChat, openHistory, closeSheet, openReport, sendReport, openInbox,
   repKind(el) { S.repKind = el.dataset.v; document.querySelectorAll('#repKinds button').forEach((b) => b.classList.toggle('on', b.dataset.v === S.repKind)); },
