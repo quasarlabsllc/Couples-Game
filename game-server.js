@@ -256,6 +256,30 @@ async function withRoom(code, uid, mutate, { join = false } = {}) {
 }
 
 /* ---------- game logic ---------- */
+// The live library and the offline preview share the same shelves and examples.
+function libraryGames() {
+  return MODE_IDS.map(id => {
+    const g = GAMES[id], samples = {};
+    for (const h of [0, 1, 2]) {
+      const pool = DECKS[id].filter(c => (c.lvl ? c.lvl - 1 : c.heat) === h);
+      // Include an example for each supported audience before filling the second slot.
+      const selected = new Set();
+      for (const [shelf, aud] of [['couple', 'c'], ['friends', 'f']]) {
+        if (!SHELVES[shelf].includes(id)) continue;
+        const card = pool.find(c => c.aud === 'b' || c.aud === aud);
+        if (card) selected.add(card);
+      }
+      for (const card of pool) {
+        if (selected.size >= 2) break;
+        if (card.aud === 'b' || SHELVES[card.aud === 'c' ? 'couple' : 'friends'].includes(id)) selected.add(card);
+      }
+      samples[h] = [...selected].map(({ en, pt, aud }) => ({ en, pt, aud }));
+    }
+    return { id, icon: g.icon, color: g.color, tags: g.tags, players: g.players || [2, MAX_PLAYERS],
+      name: g.name, desc: g.desc, count: DECKS[id].length, spicy: DECKS[id].filter(c => c.heat === 2).length,
+      sips: SIPS_GAMES.includes(id), minHeat: g.minHeat || 0, samples };
+  });
+}
 
 const isGuessType = (type) => type === 'write_guess' || type === 'pick_guess' || type === 'spotlight' || type === 'whosaid' || type === 'hotseat' || type === 'ttl' || type === 'meld' || type === 'funny';
 // Who Said It: answers are shown in a shuffled order that is the same for everyone and changes every prompt
@@ -919,14 +943,8 @@ async function handleApi(req, res, url) {
   const parts = pathname.split('/').filter(Boolean); // ['api', ...]
 
   // two example cards per heat level for the Game Library (text only, no answers)
-  // Deep Talk uses levels 1-3 instead of heat; map level 1-3 onto Sweet/Spicy/Naughty
-  const sampleCards = (id, h) => DECKS[id].filter((c) => (c.lvl !== undefined ? c.lvl - 1 : c.heat) === h).slice(0, 2).map((c) => ({ en: c.en, pt: c.pt }));
   if (method === 'GET' && pathname === '/api/meta') {
-    const games = MODE_IDS.map((id) => ({
-      id, icon: GAMES[id].icon, color: GAMES[id].color, tags: GAMES[id].tags, players: GAMES[id].players || [2, MAX_PLAYERS], name: GAMES[id].name, desc: GAMES[id].desc,
-      count: DECKS[id].length, spicy: DECKS[id].filter((c) => c.heat === 2).length, sips: SIPS_GAMES.includes(id), minHeat: GAMES[id].minHeat || 0,
-      samples: { 0: sampleCards(id, 0), 1: sampleCards(id, 1), 2: sampleCards(id, 2) },
-    }));
+    const games = libraryGames();
     return send(res, 200, { avatars: AVATARS, colors: COLORS, games, shelves: SHELVES });
   }
 
