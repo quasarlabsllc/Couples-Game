@@ -55,6 +55,7 @@ textarea:focus{border-color:var(--accent2)}
 .players{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .pl{display:flex;align-items:center;gap:10px;min-width:0}
 .pl b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
+.roomUser{display:block;color:var(--muted);font-size:11px;max-width:120px;overflow-wrap:anywhere}
 .score{font-size:13px;color:var(--muted)}
 .vs{font-size:20px}
 .seg{display:grid;grid-template-columns:1fr 1fr;background:#121216;border-radius:16px;padding:4px;gap:4px}
@@ -870,23 +871,36 @@ function renderRoom(code) {
   stopPolling();
   S.snap = null; S.code = code; S.view = null; S.msgs = []; S.lastMsgId = 0; S.seenMsgId = readMark(code); S.sig = ''; S.barHtml = ''; S.lastCard = '';
   app.innerHTML = `<div id="roomBar"></div><div id="stage"></div>`;
-  S.photosIn = false; poll(); startRoomTimer();
+  S.roomPoll = {}; poll(); startRoomTimer();
+}
+function roomPhotos(players) {
+  return new Map((players || []).filter(p => p.photo && p.photoVersion)
+    .map(p => [p.photoVersion, p]));
+}
+function restoreRoomPhotos(players, cache) {
+  for (const player of players) {
+    const saved = cache.get(player.photoVersion);
+    if (player.hasPhoto && !player.photo && saved?.id === player.id) player.photo = saved.photo;
+  }
 }
 async function poll() {
   if (!S.code) return;
+  const code = S.code, room = S.roomPoll;
+  const request = room.sequence = (room.sequence || 0) + 1;
   try {
-    const full = !S.photosIn;
-    const data = await api('GET', `/api/rooms/${S.code}?since=${S.lastMsgId}${full ? '' : '&lite=1'}`);
-    if (!S.code) return;
-    S.photosIn = true;
+    const cache = roomPhotos(S.view?.players);
+    const query = cache.size ? '&lite=1&photos=' + [...cache.keys()].join(',') : '';
+    const data = await api('GET', `/api/rooms/${code}?since=${S.lastMsgId}${query}`);
+    if (S.code !== code || S.roomPoll !== room || request <= (room.applied || 0)) return;
+    room.applied = request;
+    restoreRoomPhotos(data.view.players, cache);
+    data.messages = data.messages.filter(m => m.id > S.lastMsgId);
     const incoming = S.view ? data.messages.filter((m) => m.userId !== S.view.me) : [];
     if (incoming.length && !document.getElementById('chatList')) { const last = incoming[incoming.length - 1]; const who = (data.view.players || []).find((p) => p.id === last.userId); chatNotice(who ? who.name : '', last.text, S.code); }
     if (data.messages.length) chatSeen(S.code, data.messages[data.messages.length - 1].id);
     if (data.messages.length) { S.msgs.push(...data.messages); S.lastMsgId = data.messages[data.messages.length - 1].id; if (document.getElementById('chatList')) { S.seenMsgId = S.lastMsgId; saveMark(S.code, S.seenMsgId); renderChatList(); } }
-    // lite polls leave out photos; reuse the ones we already have
-    if (data.view.players && S.view) data.view.players.forEach((p) => { if (!p.photo && p.hasPhoto) { const old = S.view.players.find((q) => q.id === p.id); if (old && old.photo) p.photo = old.photo; } });
     S.view = data.view; renderBar(); renderStage();
-  } catch (e) { const s = document.getElementById('stage'); if (s && !S.view) s.innerHTML = `<div class="card muted">${esc(e.message)}</div>`; }
+  } catch (e) { const s = document.getElementById('stage'); if (S.roomPoll === room && s && !S.view) s.innerHTML = `<div class="card muted">${esc(e.message)}</div>`; }
 }
 function unread() { return S.msgs.filter((m) => m.id > S.seenMsgId && m.userId !== S.view.me).length; }
 function renderBar() {
@@ -899,14 +913,14 @@ function renderBar() {
       ${v.mode ? `<button class="alt sm" data-act="askLobby">🏠 ${t('lobbyBtn')}</button>` : ''}
       <button class="alt sm" data-act="openChat">💬${n ? `<span class="badge">${n}</span>` : ''}</button></div></div>
     <div class="card players">
-      ${v.players.map((p) => `<div class="pl" style="${nh && p.fingers === 0 ? 'opacity:.4' : ''}">${avatar(p, v.players.length > 2 ? 'sm' : '')}<div><b>${esc(p.name)}</b><span class="score">${nh ? '✋'.repeat(p.fingers) || '💀' : p.score + ' ★'}</span></div></div>`).join('')}
+      ${v.players.map((p) => `<div class="pl" style="${nh && p.fingers === 0 ? 'opacity:.4' : ''}">${avatar(p, v.players.length > 2 ? 'sm' : '')}<div><b>${esc(p.name)}</b>${p.username && v.players.length === 2 ? `<small class="roomUser">@${esc(p.username)}</small>` : ''}<span class="score">${nh ? '✋'.repeat(p.fingers) || '💀' : p.score + ' ★'}</span></div></div>`).join('')}
     </div>`;
   const el = document.getElementById('roomBar');
   if (S.barHtml !== html) { S.barHtml = html; el.innerHTML = html; }
 }
 function renderStage(force) {
   const v = S.view;
-  const sig = JSON.stringify([v.phase, v.mode, v.played, v.rounds, v.card && v.card.id, v.answered, v.guessed, v.ready, v.heat, v.sips, v.audience, v.players.map((p) => p.id), v.reveal && v.reveal.cardId, v.winner, v.spot && v.spot.id, v.picks, v.inviting]);
+  const sig = JSON.stringify([v.phase, v.mode, v.played, v.rounds, v.card && v.card.id, v.answered, v.guessed, v.ready, v.heat, v.sips, v.audience, v.players.map(p => v.phase === 'answer' ? p.id : [p.id, p.name, p.avatar, p.color, p.photoVersion]), v.reveal && v.reveal.cardId, v.winner, v.spot && v.spot.id, v.picks, v.inviting]);
   if (sig === S.sig && !force) return; S.sig = sig;
   { // sound cues for what just changed
     const me = v.players.find((p) => p.id === v.me), prev = S.snap || {}, cur = { card: v.card && v.card.id, phase: v.phase, score: me ? me.score : 0, answered: v.answered };

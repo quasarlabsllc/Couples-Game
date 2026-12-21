@@ -212,6 +212,14 @@ async function loadRoom(code, uid) {
   return rows[0];
 }
 
+function roomAvatar(player, lite, cached) {
+  const { photo, ...rest } = player;
+  if (!photo) return { ...rest, photo: null, hasPhoto: false };
+  const photoVersion = crypto.createHash('sha256').update(player.id).update(photo).digest('hex').slice(0, 24);
+  const info = { ...rest, hasPhoto: true, photoVersion };
+  return lite && cached.has(photoVersion) ? info : { ...info, photo };
+}
+
 async function playersOf(room) {
   const ids = idsOf(room);
   const { rows } = await pool.query('SELECT * FROM users WHERE id = ANY($1)', [ids]);
@@ -1323,10 +1331,10 @@ async function handleApi(req, res, url) {
         [code, since]);
       const messages = rows.reverse().map((m) => ({ id: Number(m.id), userId: m.user_id, text: m.text, at: m.created_at }));
       const view = roomView(room, room.state, players, me.id, me.lang);
-      // Polls ask for lite=1: photos are sent once (full load) and kept by the client, so repeated polls stay small.
-      if (url.searchParams.get('lite') === '1') {
-        view.players = view.players.map(({ photo, ...rest }) => ({ ...rest, hasPhoto: !!photo }));
-      }
+      // Let each browser omit only photos it actually has for this room.
+      const cached = new Set((url.searchParams.get('photos') || '').split(','));
+      const lite = url.searchParams.get('lite') === '1';
+      view.players = view.players.map(player => roomAvatar(player, lite, cached));
       const inv = (room.state.invited || [])[0];
       if (inv && room.p1 === me.id) {
         const { rows: u } = await pool.query('SELECT name FROM users WHERE id = $1', [inv]);
