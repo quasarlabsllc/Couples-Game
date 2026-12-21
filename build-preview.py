@@ -71,7 +71,7 @@ const mockFetch=async(url,opts={})=>{
   const ok=(d,s=200)=>new Response(JSON.stringify(d),{status:s});
   const err=(s,e)=>new Response(JSON.stringify({error:e}),{status:s});
   try{
-  if(path==='/api/meta')return ok({avatars:AVATARS,colors:COLORS,shelves:SHELVES,games:MODE_IDS.map(id=>({id,icon:GAMES[id].icon,color:GAMES[id].color,players:GAMES[id].players||[2,8],name:GAMES[id].name,desc:GAMES[id].desc,count:DECKS[id].filter(c=>c.id!=='wyr-w7').length,spicy:DECKS[id].filter(c=>c.heat===2).length,sips:SIPS_GAMES.includes(id),minHeat:GAMES[id].minHeat||0}))});
+  if(path==='/api/meta')return ok({avatars:AVATARS,colors:COLORS,shelves:SHELVES,games:libraryGames()});
   const mk=(o)=>{ME=Object.assign({id:'me',name:'You',avatar:'🦊',color:'#ff6fa8',lang:'en',friendCode:'YOU123',photo:null,savedPhoto:null,usePhoto:true,username:null,email:null,hasAccount:false,admin:true},o);return ME;};
   const sync=()=>{ME.photo=ME.savedPhoto&&ME.usePhoto?ME.savedPhoto:null;return ME;};
   if(path==='/api/signup'){mk({name:String(body.name||'').trim()||'You',avatar:body.avatar,color:body.color,lang:body.lang,savedPhoto:body.photo||null,usePhoto:body.usePhoto!==false});return ok({token:'a'.repeat(64),user:sync()},201);}

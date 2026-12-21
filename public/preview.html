@@ -228,6 +228,29 @@ label.field{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px;fo
 .appearance{display:inline-flex;gap:8px;align-items:center;justify-content:center}
 .appearance:focus-visible{outline:3px solid var(--accent2);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.grid2 .libraryLink{grid-column:1/-1}
+.catalog h1{font-size:26px;margin:20px 0 4px}
+.catalog .seg{margin:10px 0;grid-template-columns:repeat(3,minmax(0,1fr))}
+.catalog .seg button{font-size:14px;padding:6px 2px;overflow-wrap:anywhere}
+.catalog .heat .on{background:var(--tone);color:#231c2a}
+.catalog .entry{margin:10px 0;padding:0;overflow-wrap:anywhere}
+.entry summary{list-style:none;cursor:pointer;padding:15px}
+.entry summary::-webkit-details-marker{display:none}
+.entry summary:focus-visible,.catalog button:focus-visible{outline:2px solid var(--accent2);outline-offset:-3px}
+.entry .plus{font-size:21px;line-height:1;color:var(--muted)}
+.entry[open] .plus{transform:rotate(45deg)}
+.entry .tags{margin:9px 0;gap:5px}
+.entry .tags span{background:var(--card2);border-radius:8px;padding:4px 7px;font-size:11px;font-weight:700}
+.entry .description{font-size:14px;color:var(--muted);display:block}
+.entry section{padding:14px 15px 16px;border-top:1px solid var(--line);font-size:14px}
+.entry ol{margin:6px 0 14px;padding-left:20px}
+.entry li+li{margin-top:4px}
+.entry .example{background:var(--card2);padding:12px;border-radius:14px;margin:8px 0}
+.entry .example ul{margin:6px 0 0;padding-left:19px}
+.entry .demo button{margin-top:6px}
+.entry .demo button[aria-pressed=true]{outline:2px solid var(--accent2)}
+.entry .demo output{display:block;font-weight:700;margin-top:10px}
+.catalog .intro{margin-bottom:14px}
 </style>
 </head>
 <body>
@@ -2013,6 +2036,30 @@ function newState(p1, p2) {
 }
 
 /* ---------- game logic ---------- */
+// The live library and the offline preview share the same shelves and examples.
+function libraryGames() {
+  return MODE_IDS.map(id => {
+    const g = GAMES[id], samples = {};
+    for (const h of [0, 1, 2]) {
+      const pool = DECKS[id].filter(c => (c.lvl ? c.lvl - 1 : c.heat) === h);
+      // Include an example for each supported audience before filling the second slot.
+      const selected = new Set();
+      for (const [shelf, aud] of [['couple', 'c'], ['friends', 'f']]) {
+        if (!SHELVES[shelf].includes(id)) continue;
+        const card = pool.find(c => c.aud === 'b' || c.aud === aud);
+        if (card) selected.add(card);
+      }
+      for (const card of pool) {
+        if (selected.size >= 2) break;
+        if (card.aud === 'b' || SHELVES[card.aud === 'c' ? 'couple' : 'friends'].includes(id)) selected.add(card);
+      }
+      samples[h] = [...selected].map(({ en, pt, aud }) => ({ en, pt, aud }));
+    }
+    return { id, icon: g.icon, color: g.color, tags: g.tags, players: g.players || [2, MAX_PLAYERS],
+      name: g.name, desc: g.desc, rounds: g.rounds, count: DECKS[id].filter(c => c.id !== 'wyr-w7').length, spicy: DECKS[id].filter(c => c.heat === 2).length,
+      sips: SIPS_GAMES.includes(id), minHeat: g.minHeat || 0, samples };
+  });
+}
 
 const isGuessType = (type) => type === 'write_guess' || type === 'pick_guess' || type === 'spotlight' || type === 'whosaid' || type === 'hotseat' || type === 'ttl' || type === 'meld' || type === 'funny';
 // Who Said It: answers are shown in a shuffled order that is the same for everyone and changes every prompt
@@ -2689,7 +2736,7 @@ const mockFetch=async(url,opts={})=>{
   const ok=(d,s=200)=>new Response(JSON.stringify(d),{status:s});
   const err=(s,e)=>new Response(JSON.stringify({error:e}),{status:s});
   try{
-  if(path==='/api/meta')return ok({avatars:AVATARS,colors:COLORS,shelves:SHELVES,games:MODE_IDS.map(id=>({id,icon:GAMES[id].icon,color:GAMES[id].color,players:GAMES[id].players||[2,8],name:GAMES[id].name,desc:GAMES[id].desc,count:DECKS[id].filter(c=>c.id!=='wyr-w7').length,spicy:DECKS[id].filter(c=>c.heat===2).length,sips:SIPS_GAMES.includes(id),minHeat:GAMES[id].minHeat||0}))});
+  if(path==='/api/meta')return ok({avatars:AVATARS,colors:COLORS,shelves:SHELVES,games:libraryGames()});
   const mk=(o)=>{ME=Object.assign({id:'me',name:'You',avatar:'🦊',color:'#ff6fa8',lang:'en',friendCode:'YOU123',photo:null,savedPhoto:null,usePhoto:true,username:null,email:null,hasAccount:false,admin:true},o);return ME;};
   const sync=()=>{ME.photo=ME.savedPhoto&&ME.usePhoto?ME.savedPhoto:null;return ME;};
   if(path==='/api/signup'){mk({name:String(body.name||'').trim()||'You',avatar:body.avatar,color:body.color,lang:body.lang,savedPhoto:body.photo||null,usePhoto:body.usePhoto!==false});return ok({token:'a'.repeat(64),user:sync()},201);}
@@ -2830,7 +2877,7 @@ const UI = {
     noHistory: 'As perguntas reveladas aparecem aqui.', signOut: 'Sair', promptN: 'Pergunta {n}', deepShort: 'Normal', deepLong: 'Estendido', deepCount: '{n} perguntas', deepProgress: 'Pergunta {n} de {total}', partnerReady: '{name} respondeu',
     youGot: '+1 ponto', roomFull: 'Sala', signupNote: 'Seu perfil fica neste aparelho.', welcome: 'Crie seu perfil',
     you: 'Você', edit: 'Editar perfil', yes: 'Sim', no: 'Não',
-    libTitle: 'Biblioteca de jogos', libSub: 'Veja como cada jogo funciona antes de jogar. Não precisa de festa.', libPlayers: 'jogadores', libSample: 'Exemplo: ', libLocked: 'Disponível a partir de Picante.', libNoSample: 'Sem exemplo neste nível ainda.',
+    libTitle: 'Biblioteca de jogos', libSub: 'Veja como cada jogo funciona antes de jogar. Não precisa de festa.', libPlayers: 'jogadores', libSample: 'Exemplo: ', libLocked: 'Disponível a partir do nível Ousado.', libNoSample: 'Sem exemplo neste nível ainda.',
     heat0: 'Fofo 🍬', heat1: 'Ousado 🌶', heat2: 'Safado 🔥', heatHint0: 'Fofo e leve.', heatHint1: 'Provocante e sugestivo.', heatHint2: 'Adulto, sem ser explícito. Só para quem joga.',
     sips: 'Goles', sipsHint: 'Eu Nunca: tome um gole quando confessar. Desligado por padrão. Beba com responsabilidade.',
     tagSweet: '💗 Casal', tagFriends: '🎉 Amigos', tagSpicy: '🌶 Ousado',
@@ -2975,7 +3022,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { clearInterval(S.timer); S.timer = null; } else { poll(); startRoomTimer(); }
 });
 function signOut(silent) {
-  stopPolling(); localStorage.removeItem('cg_token'); localStorage.removeItem('cg_setup'); S.token = null; S.me = null; S.auth = null; S.draft = null;
+  S.libraryDraft = null; stopPolling(); localStorage.removeItem('cg_token'); localStorage.removeItem('cg_setup'); S.token = null; S.me = null; S.auth = null; S.draft = null;
   setHash(''); route();
 }
 function closeSheet() { document.getElementById('sheetHost').innerHTML = ''; }
@@ -3198,7 +3245,7 @@ function renderHome() {
       <div class="card"><h2>${t('joinRoom')}</h2>
         <div class="row"><input id="joinCode" maxlength="6" placeholder="${t('roomCode')}" style="text-transform:uppercase"><button class="alt" data-act="joinRoom">${t('join')}</button></div>
         <p class="muted" style="margin-top:10px">${t('partyHint')}</p></div>`}
-    <div id="library"></div>
+    ${libraryButton()}
     <div class="sectionTitle">${t('rooms')}</div><div id="rooms"></div>
     <div class="sectionTitle">${t('friends')}</div><div id="reqs"></div><div id="friends"></div>
     <div class="card" id="findCard"><h2>${t('findFriends')}</h2>
@@ -3218,13 +3265,12 @@ function renderHome() {
       } catch (err) { /* ignore */ }
     }, 300);
   });
-  renderLibrary();
   loadHome(); S.timer = setInterval(loadHome, 5000);
 }
 const LIB_RULES = {
  truths: { en: ['Each round, you both get the same question.', 'Tap one answer, or write your own.', 'Then compare: where did you match?'], pt: ['Em cada rodada, vocês recebem a mesma pergunta.', 'Toque numa resposta ou escreva a sua.', 'Depois comparem: onde vocês combinaram?'] },
  deep: { en: ['Questions get deeper across three levels.', 'Each of you writes an answer in your own words.', 'Compare answers. You earn stars together.'], pt: ['As perguntas se aprofundam em três níveis.', 'Cada um escreve uma resposta com as próprias palavras.', 'Comparem as respostas. Vocês ganham estrelas juntos.'] },
- meld: { en: ['One of you gets a secret spot on a scale.', 'Give a clue for that spot.', 'The other guesses the spot. Closer is better.'], pt: ['Um de vocês recebe um ponto secreto numa escala.', 'Dê uma dica para esse ponto.', 'O outro tenta adivinhar o ponto. Quanto mais perto, melhor.'] },
+ meld: { en: ['One of you gets a secret spot on a scale.', 'Give a clue for that spot on the 1–10 scale.', 'The other guesses the spot. Closer is better.'], pt: ['Um de vocês recebe um ponto secreto numa escala.', 'Dê uma dica para esse ponto na escala de 1 a 10.', 'O outro tenta adivinhar o ponto. Quanto mais perto, melhor.'] },
  guess: { en: ['One of you picks an answer to a question.', 'The other guesses what was picked.', 'Take turns in the spotlight.'], pt: ['Um de vocês escolhe uma resposta para a pergunta.', 'O outro tenta adivinhar o que foi escolhido.', 'Revezem-se no holofote.'] },
  ttl: { en: ['Write two true things about yourself and one lie.', 'Your partner guesses which one is the lie.', 'Take turns.'], pt: ['Escreva duas verdades sobre você e uma mentira.', 'Seu par adivinha qual é a mentira.', 'Revezem-se.'] },
  wyr: { en: ['Two choices appear. Pick one.', 'Then see who picked what.', 'Compare your choices before moving on.'], pt: ['Aparecem duas opções. Escolha uma.', 'Depois veja quem escolheu o quê.', 'Comparem as escolhas antes de continuar.'] },
@@ -3234,21 +3280,89 @@ const LIB_RULES = {
  mlt: { en: ['A prompt appears: "Who is most likely to…"', 'Everyone points at who fits best.', 'See who got the most votes.'], pt: ['Aparece: "Quem é mais provável de…"', 'Todos apontam quem combina mais.', 'Vejam quem recebeu mais votos.'] },
  who: { en: ['Everyone writes an answer to the prompt.', 'The answers are shown without names.', 'Match each answer to its author.'], pt: ['Todos escrevem uma resposta para a pergunta.', 'As respostas aparecem sem nomes.', 'Descubra quem escreveu cada resposta.'] }
 };
-function libSamples(g, h, L) {
-  if (g.minHeat && h < g.minHeat) return `<p class="muted" style="margin:0">${t('libLocked')}</p>`;
-  const cards = (g.samples || {})[h] || [];
-  if (!cards.length) return `<p class="muted" style="margin:0">${t('libNoSample')}</p>`;
-  return cards.map((c) => { const x = c[L] || c.en; const opts = (x.options || []).map((o) => `<li>${esc(o)}</li>`).join(''); return `<div style="margin-top:6px"><b>${esc(x.text)}</b>${opts ? `<ul style="margin:4px 0 0 18px">${opts}</ul>` : ''}</div>`; }).join('');
+const libraryText = (en, pt) => S.lang === 'pt' ? pt : en;
+const libraryButton = () => `<div class="grid2"><button class="alt libraryLink" data-act="openLibrary"><i aria-hidden="true">📚</i>${t('libTitle')}</button></div>`;
+const libraryShelves = [['couple', 'c'], ['friends', 'f']];
+function libraryAudience(g) {
+  return libraryShelves.filter(([s]) => S.meta.shelves[s].includes(g.id)).map(([, a]) => a);
+}
+function librarySamples(g, heat, filter) {
+  if (heat < g.minHeat) return `<p>${t('libLocked')}</p>`;
+  const aud = filter === 'couple' ? 'c' : filter === 'friends' ? 'f' : null;
+  const cards = (g.samples?.[heat] || []).filter(c => !aud || !c.aud || c.aud === 'b' || c.aud === aud);
+  const format = value => esc(value.replaceAll('{A}', 'Alex').replaceAll('{B}', 'Dani'));
+  return cards.map(c => {
+    const x = c[S.lang] || c.en;
+    const options = (x.options || []).map(o => `<li>${format(o)}</li>`).join('');
+    return `<div class="example"><b>${format(x.text)}</b>${options ? `<ul>${options}</ul>` : ''}</div>`;
+  }).join('') || `<p>${t('libNoSample')}</p>`;
+}
+
+// Small, fixed practice rounds. These never call the room or scoring APIs.
+function libraryDemo(id) {
+  const L = libraryText;
+  const name = ['Alex', 'Dani', 'Sam'];
+  const demos = {
+    truths: [L('What makes a good date?', 'O que faz um encontro ser bom?'), [L('Good food','Comida boa'), L('Good conversation','Conversa boa')], i => L('Alex chose good conversation. ', 'Alex escolheu conversa boa. ') + (i ? L('You matched!', 'Vocês combinaram!') : L('A long dinner sounds perfect.', 'Que tal um jantar sem pressa?'))],
+    deep: [L('What small thing made you happy today? Think of your answer.', 'Que coisinha te deixou feliz hoje? Pense na sua resposta.'), [L('Reveal both examples','Ver as duas respostas')], () => L('Alex loved the sunrise. Dani loved a voice note from a friend. What made your moment special?', 'Alex adorou o nascer do sol. Dani adorou um áudio de um amigo. O que tornou seu momento especial?')],
+    meld: [L('Cold (1) to hot (10). Alex’s clue is “fresh coffee.” Pick a number.', 'Frio (1) a quente (10). A dica de Alex é “café fresquinho”. Escolha um número.'), Array.from({length:10}, (_, i) => String(i+1)), i => L('Secret spot 9. Both earn ', 'Ponto secreto 9. Os dois ganham ') + Math.max(0, 3 - Math.abs(i - 8)) + ' ★'],
+    guess: [L('Which pet did Alex choose?', 'Qual bichinho Alex escolheu?'), [L('Cat','Gato'), L('Dog','Cachorro'), L('Parrot','Papagaio')], i => i === 1 ? L('Dog! Correct. You earn 2 stars.', 'Cachorro! Acertou. Você ganha 2 estrelas.') : L('Alex chose the dog. Your turn to choose next.', 'Alex escolheu o cachorro. Agora é sua vez de escolher.')],
+    ttl: [L('Which statement is Alex’s lie?', 'Qual é a mentira de Alex?'), [L('I have a twin','Tenho um irmão gêmeo'),L('I speak five languages','Falo cinco idiomas'),L('I can juggle','Sei fazer malabarismo')], i => (i===1 ? L('Correct! ','Acertou! ') : L('Fooled you! ','Te enganou! ')) + L('Alex only speaks two languages.', 'Alex só fala dois idiomas.')],
+    wyr: [L('Would you rather…','Você prefere…'),[L('Fly','Voar'),L('Turn invisible','Ficar invisível')], i => i ? L('Alex chose flying. Different picks!', 'Alex escolheu voar. Respostas diferentes!') : L('You both chose flying!', 'Os dois escolheram voar!')],
+    nhie: [L('Never have I ever missed a flight.', 'Eu nunca perdi um voo.'), [L('I have','Já perdi'),L('Never','Nunca')], i => i ? L('Keep all five fingers up.', 'Continue com os cinco dedos levantados.') : L('Fold one finger. Four left.', 'Abaixe um dedo. Restam quatro.')],
+    spill: [L('Who was your first crush?', 'Quem foi sua primeira paixão?'), [L('Show a sample answer','Ver uma resposta'),L('Skip','Pular')], i => i ? L('You passed. The next player takes a turn.', 'Você pulou. É a vez da próxima pessoa.') : L('“My best friend’s neighbor.” Now the next player answers.', '“A vizinha do meu melhor amigo.” Agora a próxima pessoa responde.')],
+    funny: [L('Worst name for a dating app? Vote for a favorite.', 'Pior nome para um app de namoro? Vote no mais engraçado.'),[L('Last Resort','Última Opção'),L('Meet My Mom','Conheça Minha Mãe')], i => i ? L('Dani wrote that. One vote for Dani!', 'Foi Dani. Um voto para Dani!') : L('Alex wrote that. One vote for Alex!', 'Foi Alex. Um voto para Alex!')],
+    mlt: [L('Most likely to sleep through a fire alarm?', 'Quem dormiria mesmo com o alarme de incêndio tocando?'), [L('Me','Eu'),'Alex'], i => i ? L('You both picked Alex!', 'Vocês dois escolheram Alex!') : L('Alex also picked themselves. One vote each.', 'Alex também votou em si. Um voto para cada um.')],
+    who: [L('Who wrote “My dream job is testing hammocks”?', 'Quem escreveu “Meu emprego dos sonhos é testar redes de descanso”?'),name, i => i===1 ? L('Right! Dani wrote it.', 'Acertou! Foi Dani.') : L('It was Dani. Match the rest in the full game.', 'Foi Dani. No jogo completo, descubra as outras respostas.')]
+  };
+  return demos[id];
+}
+function openLibraryDemo(el) {
+  const [prompt, options] = libraryDemo(el.dataset.id);
+  const box = el.parentElement.querySelector('.demo');
+  el.hidden = true;
+  box.innerHTML = `<p><b>${esc(prompt)}</b></p><div class="row wrap">${options.map((o,i)=>`<button class="alt sm" aria-pressed="false" data-act="tryChoice" data-id="${el.dataset.id}" data-i="${i}">${esc(o)}</button>`).join('')}</div><output aria-live="polite"></output>`;
+  box.querySelector('button').focus({preventScroll:true});
 }
 function renderLibrary() {
-  const box = document.getElementById('library'); if (!box || !S.meta || !S.meta.games) return;
-  const h = S.libHeat || 0, L = S.lang === 'pt' ? 'pt' : 'en';
-  box.innerHTML = `<div class="sectionTitle">${t('libTitle')}</div><p class="muted" style="margin:0 0 8px">${t('libSub')}</p>
-    <div class="seg" style="margin-bottom:10px">${[0, 1, 2].map((k) => `<button class="${k === h ? 'on' : ''}" data-act="libHeat" data-v="${k}">${t('heat' + k)}</button>`).join('')}</div>
-    ${S.meta.games.map((g) => `<details class="card" style="margin-bottom:8px;padding:12px 14px"><summary style="cursor:pointer;font-weight:800;list-style:none">${g.icon} ${esc(g.name[L])} <span class="muted" style="font-weight:500;font-size:12px">· ${(g.players || [2, 8]).join('–')} ${t('libPlayers')}</span></summary>
-      <p class="muted" style="margin:8px 0 6px">${esc(g.desc[L])}</p>
-      <ol style="margin:0 0 8px 18px;padding:0;font-size:14px">${((LIB_RULES[g.id] || {})[L] || []).map((r) => `<li>${esc(r)}</li>`).join('')}</ol>
-      <div style="font-size:13px"><span class="muted">${t('libSample')}</span>${libSamples(g, h, L)}</div></details>`).join('')}`;
+  const L = libraryText, h = S.libHeat || 0, filter = S.libFilter || 'all';
+  const filters = [['all', L('All','Todos')], ['couple', L('Couples','Casal')], ['friends', L('Party','Festa')]];
+  const games = S.meta.games.filter(g => filter === 'all' || S.meta.shelves[filter].includes(g.id));
+  const control = (act, val, label, active, style='') => `<button class="${active?'on':''}" aria-pressed="${active}" data-act="${act}" data-v="${val}" ${style}>${label}</button>`;
+  const entry = g => {
+    const aud = libraryAudience(g);
+    const who = aud.length===2 ? L('Both','Ambos') : aud.includes('c') ? filters[1][1] : filters[2][1];
+    const range = g.id === 'deep' ? L('3 levels','3 níveis') : t('heat'+g.minHeat).split(' ')[0] + ' → ' + t('heat2').split(' ')[0];
+    const [standard, extended] = g.rounds || [];
+    const length = g.id === 'guess' ? L('16 for two, 15 for groups','16 em dupla, 15 em grupo') : standard;
+    const lengths = standard === extended ? t('deepCount',{n:standard}) : t('deepShort')+' · '+length+' / '+t('deepLong')+' · '+extended;
+    const duration = standard === extended ? '5–10 min' : '5–20 min';
+    const tags = [who, g.players.join('–')+' '+t('libPlayers'), '≈ '+duration, range];
+    const rules = LIB_RULES[g.id]?.[S.lang] || [];
+    return `<details class="card entry" data-game="${g.id}"><summary>
+      <span class="row"><b class="grow">${g.icon} ${esc(g.name[S.lang])}</b><span class="plus" aria-hidden="true">+</span></span>
+      <span class="tags">${tags.map(x=>`<span>${esc(x)}</span>`).join('')}</span>
+      <span class="description">${esc(g.desc[S.lang])}</span></summary>
+      <section>${standard ? `<p><b>${esc(lengths)}</b></p>` : ''}<b>${L('How to play','Como jogar')}</b><ol>${rules.map(r=>`<li>${esc(r)}</li>`).join('')}</ol>
+      <b>${g.id==='deep' ? t('lvl'+(h+1)) : L('Sample prompts','Exemplos')}</b>
+      ${librarySamples(g,h,filter)}
+      ${h>=g.minHeat && libraryDemo(g.id) ? `<button class="wide alt sm" data-act="tryDemo" data-id="${g.id}">${L('Try a demo','Experimentar uma rodada')}</button><div class="demo"></div>` : ''}</section></details>`;
+  };
+  app.innerHTML = `<div class="catalog"><div class="top"><button class="ghost sm" data-act="home">← ${t('back')}</button>
+    <div class="row">${appearanceBtn()}${world()==='couple' && S.couple && S.couple.names?.[S.me.id] && S.couple.names?.[partner()?.id] ? `<span class="chip">✨ ${S.couple.sparks} ${t('sparksL')}</span>` : ''}</div></div>
+    <h1>${t('libTitle')}</h1><p class="muted intro">${L('Learn the rules and try a solo demo. No room or partner needed.', 'Veja as regras e experimente uma rodada sem precisar de sala ou de outra pessoa.')}</p>
+    <div class="seg">${filters.map(([id,label])=>control('libFilter',id,label,id===filter)).join('')}</div>
+    <div class="seg heat">${[0,1,2].map(i=>control('libHeat',i,t('heat'+i),i===h,`style="--tone:${['#91ddba','#ffc58c','#ff9fab'][i]}"`)).join('')}</div>
+    <p class="muted">${L('Heat changes the examples. Times are estimates. Demos earn no Sparks.', 'O nível muda os exemplos. Os tempos são estimativas. As demonstrações não rendem faíscas.')}</p>
+    ${games.map(entry).join('')}</div>`;
+}
+function updateLibrary(el) {
+  const open = [...app.querySelectorAll('.entry[open]')].map(d=>d.dataset.game);
+  if (el.dataset.act === 'libHeat') S.libHeat = Number(el.dataset.v);
+  else S.libFilter = el.dataset.v;
+  renderLibrary();
+  app.querySelectorAll('.entry').forEach(d=>{ d.open = open.includes(d.dataset.game); });
+  app.querySelector(`[data-act="${el.dataset.act}"][data-v="${el.dataset.v}"]`)?.focus({preventScroll:true});
 }
 function partner() { const f = S.friends || []; return f.find((p) => p.id === localStorage.getItem('cg_partner')) || f[0] || null; }
 async function loadCouple() {
@@ -3290,6 +3404,12 @@ async function loadHome() {
     if (q('coupleBox') && !(document.activeElement && document.activeElement.id === 'dailyIn')) {
       try { await loadCouple(); } catch (e) { /* show last */ }
       put('coupleBox', coupleHtml());
+      const draft = S.libraryDraft, daily = q('dailyIn');
+      if (draft && daily && !daily.value && draft.me === S.me?.id && draft.partner === partner()?.id && draft.q === S.couple?.daily.q) {
+        daily.value = draft.value;
+        daily.focus({preventScroll:true});
+        S.libraryDraft = null;
+      }
     }
     put('reqs', f.incoming.map((p) => `<div class="card row">${avatar(p)}<b class="grow">${esc(p.name)}</b>
       <button class="sm" data-act="accept" data-id="${p.id}">${t('accept')}</button><button class="ghost sm" data-act="decline" data-id="${p.id}">${t('decline')}</button></div>`).join(''));
@@ -3787,7 +3907,17 @@ const handlers = {
   async declineInvite(el) { try { await api('POST', '/api/rooms/' + el.dataset.code + '/decline'); const b = document.getElementById('invites'); if (b) b.dataset.h = ''; loadHome(); } catch (e) { toast(e.message); } },
   async resendInvite() { const p = S.view && S.view.invitingId; if (!p) return; try { await api('POST', '/api/rooms', { friendId: p }); toast('💌'); } catch (e) { toast(e.message); } },
   setWorld(el) { localStorage.setItem('cg_world', el.dataset.v); renderHome(); },
-  libHeat(el) { S.libHeat = +el.dataset.v; renderLibrary(); },
+  openLibrary() {
+    const daily = document.getElementById('dailyIn');
+    S.libraryDraft = daily?.value ? { partner: partner()?.id, me: S.me.id, q: S.couple?.daily.q, value: daily.value } : null;
+    setHash('#/library');
+  },
+  libHeat: updateLibrary, libFilter: updateLibrary, tryDemo: openLibraryDemo,
+  tryChoice(el) {
+    const demo = el.closest('.demo');
+    demo.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === el)));
+    demo.querySelector('output').textContent = libraryDemo(el.dataset.id)[2](Number(el.dataset.i));
+  },
   async newParty() { try { const r = await api('POST', '/api/rooms', { audience: 'friends' }); setHash('#/room/' + r.code); } catch (e) { toast(e.message); } },
   pickPartner(el) { localStorage.setItem('cg_partner', el.dataset.id); S.couple = null; const b = document.getElementById('coupleBox'); if (b) b.dataset.h = ''; loadHome(); },
   async sendDaily() { const i = document.getElementById('dailyIn'); const text = i && i.value.trim(); if (!text) return; i.blur(); if (await coupleAct('daily', { text })) { const b = document.getElementById('coupleBox'); if (b) { b.dataset.h = coupleHtml(); b.innerHTML = b.dataset.h; } } },
@@ -3853,6 +3983,11 @@ function route() {
   const room = H.v.match(/^#\/room\/([A-Za-z0-9]{6})$/);
   if (room) return renderRoom(room[1].toUpperCase());
   if (H.v === '#/profile') return renderProfile('edit');
+  if (H.v === '#/library') {
+    renderLibrary();
+    window.scrollTo(0, 0);
+    return;
+  }
   if (H.v === '#/place') return renderPlace();
   if (H.v === '#/keeps') return renderKeeps();
   renderHome();
