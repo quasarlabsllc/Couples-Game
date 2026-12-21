@@ -381,7 +381,17 @@ const COOP = ['pick', 'mlt', 'write', 'pick_write', 'nhie']; // games where you 
 const configuredLimit = (state) => { const r = state.mode && GAMES[state.mode] && GAMES[state.mode].rounds; return r ? r[state.sips || state.heat === 2 ? 1 : 0] : null; };
 
 // Keep the payout schedule stable if room options change during play.
-const roundLimit = state => state.mode ? state.sessionLimit ?? configuredLimit(state) : null;
+const pairedGuessLimit = (mode, count, limit) =>
+  mode === 'guess' && count === 2 && limit === 15 ? 16 : limit;
+
+function roundLimit(state) {
+  if (!state.mode) return null;
+  const limit = state.sessionLimit ?? configuredLimit(state);
+  // Two-player Guess the Answer needs a complete pair of spotlight turns.
+  // Include rooms saved with the old odd limit, but never reopen completed games.
+  if (state.phase === 'over' && state.played <= limit) return limit;
+  return pairedGuessLimit(state.mode, state.players?.length, limit);
+}
 
 // Award the difference between cumulative totals so uneven schedules still pay exactly.
 // A mode with identical round limits (Pick & Tell) never pays double for changing heat.
@@ -390,7 +400,8 @@ function roundSparks(state) {
   if (state.mode === 'spill' && state.answers[state.spot]?.skip) return 0;
   const limit = roundLimit(state), n = state.played;
   if (!limit || n < 1 || n > limit) return 0;
-  const budget = limit > GAMES[state.mode].rounds[0] ? C.SPARKS.extended : C.SPARKS.standard;
+  const [standard, extended] = GAMES[state.mode].rounds;
+  const budget = extended > standard && limit === extended ? C.SPARKS.extended : C.SPARKS.standard;
   return Math.floor(n * budget / limit) - Math.floor((n - 1) * budget / limit);
 }
 
@@ -539,7 +550,7 @@ function startMode(state, room, body) {
   if ([0, 1, 2].includes(body.heat)) state.heat = body.heat;
   if (GAMES[body.mode].minHeat && (state.heat || 0) < GAMES[body.mode].minHeat) state.heat = GAMES[body.mode].minHeat;
   state.mode = body.mode;
-  state.sessionLimit = configuredLimit(state);
+  state.sessionLimit = pairedGuessLimit(state.mode, ids.length, configuredLimit(state));
   state.played = 0;
   state.winner = null;
   state.ended = null;
