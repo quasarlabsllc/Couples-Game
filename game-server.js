@@ -256,6 +256,30 @@ async function withRoom(code, uid, mutate, { join = false } = {}) {
 }
 
 /* ---------- game logic ---------- */
+// The live library and the offline preview share the same shelves and examples.
+function libraryGames() {
+  return MODE_IDS.map(id => {
+    const g = GAMES[id], samples = {};
+    for (const h of [0, 1, 2]) {
+      const pool = DECKS[id].filter(c => (c.lvl ? c.lvl - 1 : c.heat) === h);
+      // Include an example for each supported audience before filling the second slot.
+      const selected = new Set();
+      for (const [shelf, aud] of [['couple', 'c'], ['friends', 'f']]) {
+        if (!SHELVES[shelf].includes(id)) continue;
+        const card = pool.find(c => c.aud === 'b' || c.aud === aud);
+        if (card) selected.add(card);
+      }
+      for (const card of pool) {
+        if (selected.size >= 2) break;
+        if (card.aud === 'b' || SHELVES[card.aud === 'c' ? 'couple' : 'friends'].includes(id)) selected.add(card);
+      }
+      samples[h] = [...selected].map(({ en, pt, aud }) => ({ en, pt, aud }));
+    }
+    return { id, icon: g.icon, color: g.color, tags: g.tags, players: g.players || [2, MAX_PLAYERS],
+      name: g.name, desc: g.desc, rounds: g.rounds, count: DECKS[id].filter(c => c.id !== 'wyr-w7').length, spicy: DECKS[id].filter(c => c.heat === 2).length,
+      sips: SIPS_GAMES.includes(id), minHeat: g.minHeat || 0, samples };
+  });
+}
 
 const isGuessType = (type) => type === 'write_guess' || type === 'pick_guess' || type === 'spotlight' || type === 'whosaid' || type === 'hotseat' || type === 'ttl' || type === 'meld' || type === 'funny';
 // Who Said It: answers are shown in a shuffled order that is the same for everyone and changes every prompt
@@ -309,7 +333,7 @@ function parseSubmission(card, body, uid, ids, state, room) {
     if (state.phase === 'answer') {
       if (body.skip === true) return { skip: true };
       const t = cleanText(body.t);
-      if (!t) fail(400, 'Answer, or skip and sip');
+      if (!t) fail(400, 'Answer or pass');
       return { t };
     }
     if (body.v !== 'answer' && body.v !== 'skip') fail(400, 'Place your bet');
@@ -378,10 +402,20 @@ function submit(state, room, uid, body) {
 }
 
 const COOP = ['pick', 'mlt', 'write', 'pick_write', 'nhie']; // games where you score together, so no winner
-const configuredLimit = (state) => { const r = state.mode && GAMES[state.mode] && GAMES[state.mode].rounds; return r ? r[state.sips || state.heat === 2 ? 1 : 0] : null; };
+const configuredLimit = (state) => { const r = state.mode && GAMES[state.mode] && GAMES[state.mode].rounds; return r ? r[state.extended ? 1 : 0] : null; };
 
 // Keep the payout schedule stable if room options change during play.
-const roundLimit = state => state.mode ? state.sessionLimit ?? configuredLimit(state) : null;
+const pairedGuessLimit = (mode, count, limit) =>
+  mode === 'guess' && count === 2 && limit === 15 ? 16 : limit;
+
+function roundLimit(state) {
+  if (!state.mode) return null;
+  const limit = state.sessionLimit ?? configuredLimit(state);
+  // Two-player Guess the Answer needs a complete pair of spotlight turns.
+  // Include rooms saved with the old odd limit, but never reopen completed games.
+  if (state.phase === 'over' && state.played <= limit) return limit;
+  return pairedGuessLimit(state.mode, state.players?.length, limit);
+}
 
 // Award the difference between cumulative totals so uneven schedules still pay exactly.
 // A mode with identical round limits (Pick & Tell) never pays double for changing heat.
@@ -390,7 +424,10 @@ function roundSparks(state) {
   if (state.mode === 'spill' && state.answers[state.spot]?.skip) return 0;
   const limit = roundLimit(state), n = state.played;
   if (!limit || n < 1 || n > limit) return 0;
-  const budget = limit > GAMES[state.mode].rounds[0] ? C.SPARKS.extended : C.SPARKS.standard;
+  const [standard, extended] = GAMES[state.mode].rounds;
+  // Existing in-flight games keep the payout tier chosen before the length update.
+  const legacy = { wyr: 50, mlt: 50, nhie: 50, spill: 30, meld: 25 };
+  const budget = extended > standard && (limit === extended || limit === legacy[state.mode]) ? C.SPARKS.extended : C.SPARKS.standard;
   return Math.floor(n * budget / limit) - Math.floor((n - 1) * budget / limit);
 }
 
@@ -491,30 +528,57 @@ function finishRound(state, room) {
   state.phase = over ? 'over' : 'reveal';
 }
 
-const allowed = (c, state) => c.heat <= (state.heat || 0) && (c.aud === 'b' || c.aud === (state.audience === 'friends' ? 'f' : 'c'));
+const allowed = (c, state) => c.id !== 'wyr-w7' && c.heat <= (state.heat || 0) && (c.aud === 'b' || c.aud === (state.audience === 'friends' ? 'f' : 'c'));
+
+// Build one server-side order. Only cards actually shown enter the replay history.
+function planCards(state) {
+  const mode = state.mode, limit = roundLimit(state);
+  const prior = state.played ? state.history.slice(-state.played).map(r => r.cardId) : [];
+  const recent = new Map((state.used[mode] || []).map((id, i) => [id === 'wyr-w7' ? 'wyr-b1' : id, i]));
+  const pool = DECKS[mode].filter(c => allowed(c, state) && !prior.includes(c.id) && !(c.id === 'wyr-b1' && prior.includes('wyr-w7')));
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  // Randomize ties within age bands so recycling an exhausted deck never
+  // just plays back its original order. Unseen cards always go first.
+  const age = c => recent.has(c.id) ? Math.floor(recent.get(c.id) / limit) : -1;
+  pool.sort((a,b) => age(a) - age(b));
+  const order = [];
+  const remaining = limit - state.played;
+  const fresh = pool.filter(c => !recent.has(c.id));
+  // Spread a limited supply of hotter prompts across the whole game.
+  // Bias exact heat toward the end without making the pattern predictable.
+  const exact = fresh.filter(c => c.heat === state.heat).length;
+  const quota = Math.min(exact, Math.round(remaining * .65));
+  const slots = Array.from({length: remaining}, (_, i) => ({i, weight: Math.random() + .62 * i / remaining}));
+  const hot = new Set(slots.sort((a,b) => b.weight - a.weight).slice(0, quota).map(s => s.i));
+  for (let i = state.played; i < limit; i++) {
+    const level = 1 + Math.floor(i * 3 / limit);
+    const valid = c => mode !== 'deep' || c.lvl === level;
+    let index = pool.findIndex(valid);
+    if (index < 0) fail(409, 'Not enough distinct prompts');
+    if (state.heat && mode !== 'deep') {
+      const band = age(pool[index]);
+      const onHeat = band === -1 ? hot.has(i - state.played) : Math.random() < .35 + .6 * i / limit;
+      const desired = onHeat ? state.heat : Math.floor(Math.random() * state.heat);
+      let match = pool.findIndex(c => age(c) === band && c.heat === desired);
+      if (match < 0 && !onHeat) match = pool.findIndex(c => age(c) === band && c.heat < state.heat);
+      if (match >= 0) index = match;
+    }
+    order.push(pool.splice(index, 1)[0].id);
+  }
+  return order;
+}
 
 function drawCard(state, room) {
   if (idsOf(room).length < 2) fail(409, 'Wait for someone to join');
   if (!state.mode) fail(400, 'Pick a game first');
-  let pool = DECKS[state.mode].filter((c) => allowed(c, state));
-  if (state.mode === 'deep') {
-    const lvl = Math.min(3, 1 + Math.floor((state.played * 3) / (roundLimit(state) || 15)));
-    pool = pool.filter((c) => c.lvl === lvl);
-  }
-  const candidates = pool.map((c) => c.id);
-  if (candidates.length === 0) fail(400, 'No prompts available');
+  // A room created before this release has no queue.
+  if (!state.queue?.length) state.queue = planCards(state);
+  const id = state.queue.shift();
   const used = state.used[state.mode] || [];
-  let fresh = candidates.filter((id) => !used.includes(id));
-  let reshuffled = false;
-  if (fresh.length === 0) { state.used[state.mode] = []; fresh = candidates; reshuffled = true; }
-  // lean toward the chosen heat: ~60% exact heat, ~30% one below, rest anything allowed
-  const heat = state.heat || 0;
-  const byHeat = (h) => fresh.filter((cid) => CARD_INDEX[cid].heat === h);
-  const roll = Math.random();
-  let bucket = heat > 0 && roll < 0.6 ? byHeat(heat) : heat > 0 && roll < 0.9 ? byHeat(heat - 1) : fresh;
-  if (!bucket.length) bucket = fresh;
-  const id = bucket[Math.floor(Math.random() * bucket.length)];
-  (state.used[state.mode] = state.used[state.mode] || []).push(id);
+  state.used[state.mode] = [...used.filter(x => x !== id), id];
   state.spot = idsOf(room)[state.played % idsOf(room).length];
   state.card = { id };
   state.target = TYPES[state.mode] === 'meld' ? 1 + Math.floor(Math.random() * 10) : null;
@@ -522,10 +586,10 @@ function drawCard(state, room) {
   state.answers = {};
   state.guesses = {};
   state.played += 1;
-  return reshuffled;
 }
 
 function resetToLobby(state) {
+  state.queue = null;
   state.mode = null; state.phase = 'lobby'; state.card = null; state.answers = {}; state.guesses = {}; state.played = 0; state.winner = null; state.ended = null; state.fingers = {};
 }
 
@@ -539,8 +603,9 @@ function startMode(state, room, body) {
   if ([0, 1, 2].includes(body.heat)) state.heat = body.heat;
   if (GAMES[body.mode].minHeat && (state.heat || 0) < GAMES[body.mode].minHeat) state.heat = GAMES[body.mode].minHeat;
   state.mode = body.mode;
-  state.sessionLimit = configuredLimit(state);
+  state.sessionLimit = pairedGuessLimit(state.mode, ids.length, configuredLimit(state));
   state.played = 0;
+  state.queue = planCards(state);
   state.winner = null;
   state.ended = null;
   state.scores = Object.fromEntries(ids.map((id) => [id, 0]));
@@ -555,7 +620,13 @@ function nextCard(state, room) {
 
 function setHeat(state, body) {
   if (![0, 1, 2].includes(body.heat)) fail(400, 'Pick a heat level');
+  if (state.mode) fail(409, 'Change heat in the lobby');
   state.heat = body.heat;
+}
+
+function setLength(state, body) {
+  if (state.mode || typeof body.extended !== 'boolean') fail(400, 'Choose length in the lobby');
+  state.extended = body.extended;
 }
 
 function setSips(state, body) {
@@ -758,7 +829,10 @@ function roomView(room, state, players, uid, lang) {
     game: g ? { id: state.mode, icon: g.icon, color: g.color, name: g.name[lang] } : null,
     played: state.played,
     rounds: roundLimit(state),
-    deepRounds: state.mode === 'deep' ? roundLimit(state) : configuredLimit({ mode: 'deep', heat: state.heat, sips: state.sips }),
+    extended: !!state.extended,
+    limits: state.mode ? null : Object.fromEntries(MODE_IDS.map(mode => [mode,
+      pairedGuessLimit(mode, players.length, configuredLimit({ mode, extended: state.extended }))])),
+    deepRounds: state.mode === 'deep' ? roundLimit(state) : configuredLimit({ mode: 'deep', extended: state.extended }),
     deepStandard: GAMES.deep.rounds[0],
     ended: state.ended || null,
     coop: !!(state.mode && COOP.includes(GAMES[state.mode].type)),
@@ -919,14 +993,8 @@ async function handleApi(req, res, url) {
   const parts = pathname.split('/').filter(Boolean); // ['api', ...]
 
   // two example cards per heat level for the Game Library (text only, no answers)
-  // Deep Talk uses levels 1-3 instead of heat; map level 1-3 onto Sweet/Spicy/Naughty
-  const sampleCards = (id, h) => DECKS[id].filter((c) => (c.lvl !== undefined ? c.lvl - 1 : c.heat) === h).slice(0, 2).map((c) => ({ en: c.en, pt: c.pt }));
   if (method === 'GET' && pathname === '/api/meta') {
-    const games = MODE_IDS.map((id) => ({
-      id, icon: GAMES[id].icon, color: GAMES[id].color, tags: GAMES[id].tags, players: GAMES[id].players || [2, MAX_PLAYERS], name: GAMES[id].name, desc: GAMES[id].desc,
-      count: DECKS[id].length, spicy: DECKS[id].filter((c) => c.heat === 2).length, sips: SIPS_GAMES.includes(id), minHeat: GAMES[id].minHeat || 0,
-      samples: { 0: sampleCards(id, 0), 1: sampleCards(id, 1), 2: sampleCards(id, 2) },
-    }));
+    const games = libraryGames();
     return send(res, 200, { avatars: AVATARS, colors: COLORS, games, shelves: SHELVES });
   }
 
@@ -1336,6 +1404,11 @@ async function handleApi(req, res, url) {
     }
 
     if (method === 'POST') {
+      if (action === 'length') {
+        const body = await readJson(req);
+        await withRoom(code, me.id, (state, room, uid) => { hostOnly(room, uid); setLength(state, body); });
+        return send(res, 200, { ok: true });
+      }
       if (action === 'heat') {
         const body = await readJson(req);
         await withRoom(code, me.id, (state, room, uid) => { hostOnly(room, uid); setHeat(state, body); });
@@ -1375,7 +1448,7 @@ async function handleApi(req, res, url) {
       if (action === 'submit') {
         const body = await readJson(req);
         const r = await withRoom(code, me.id, (state, room, uid) => { submit(state, room, uid, body);
-          return { earned: roundSparks(state), done: state.phase === 'reveal' || state.phase === 'over', ids: idsOf(room), used: state.used, p1: room.p1, p2: room.p2 }; });
+          return { earned: roundSparks(state), done: state.phase === 'reveal' || state.phase === 'over', ids: idsOf(room), used: { [state.mode]: [state.card.id] }, p1: room.p1, p2: room.p2 }; });
         // sparks go to the couple (host + invited partner), even if a stray third account is in the room
         const pair = r.p1 && r.p2 && r.ids.includes(r.p1) && r.ids.includes(r.p2) ? [r.p1, r.p2] : r.ids.length === 2 ? r.ids : null;
         if (r.done && pair) await coupleUpdate(pair[0], pair[1], (cs) => C.addRound(cs, r.used, r.earned)).catch((e) => console.error('sparks award failed', e && e.message));

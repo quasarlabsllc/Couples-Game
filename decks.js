@@ -1,5 +1,5 @@
 'use strict';
-// Game list + prompt decks. Prompts live in prompts.json as { id, aud: 'c'|'f'|'b', row } per game.
+// Game list + prompt decks. Prompts live in prompts.json and more-prompts.json as { id, aud: 'c'|'f'|'b', row } per game.
 // Row formats: wyr [heat, aEn, aPt, bEn, bPt] · deep [level, en, pt] · meld [heat, leftEn, leftPt, rightEn, rightPt] · others [heat, en, pt, optsEn?, optsPt?]
 
 const GAMES = {
@@ -17,8 +17,8 @@ const GAMES = {
             desc: { en: 'Two choices. See who picked what.', pt: 'Duas opções. Veja quem escolheu o quê.' } },
   nhie:   { type: 'nhie', icon: '🙈', color: '#ffb84d', name: { en: 'Never Have I Ever', pt: 'Eu Nunca' },
             desc: { en: '5 fingers. Own up and lose one. Last one standing wins.', pt: '5 dedos. Confesse e perca um. Quem sobrar vence.' } },
-  spill:  { type: 'hotseat', icon: '😈', color: '#ff5e5e', minHeat: 1, name: { en: 'Spill or Sip', pt: 'Conta ou Bebe' },
-            desc: { en: 'Hot seat: answer a spicy question or sip.', pt: 'Banquinho quente: responda ou beba.' } },
+  spill:  { type: 'hotseat', icon: '😈', color: '#ff5e5e', minHeat: 1, name: { en: 'Spill or Skip', pt: 'Conta ou Pula' },
+            desc: { en: 'Hot seat: answer a spicy question or pass.', pt: 'Banquinho quente: responda ou pule.' } },
   funny:  { type: 'funny', icon: '😂', color: '#ffd24d', players: [3, 8], name: { en: 'Funniest Answer', pt: 'Resposta Mais Engraçada' },
             desc: { en: 'Everyone answers. Vote for the one that made you laugh.', pt: 'Todos respondem. Vote na que te fez rir.' } },
   mlt:    { type: 'mlt', icon: '👉', color: '#5ee0a0', name: { en: 'Most Likely To', pt: 'Quem é Mais Provável' },
@@ -26,9 +26,9 @@ const GAMES = {
   who:    { type: 'whosaid', icon: '🕵️', color: '#3dd6c6', players: [4, 8], name: { en: 'Who Said It?', pt: 'Quem Disse?' },
             desc: { en: 'Everyone writes. Match each answer to its author.', pt: 'Todos escrevem. Descubra quem escreveu cada resposta.' } },
 };
-// Prompts per game before it wraps up (turn-based games use even numbers so each player gets equal turns)
-// [normal, long]. Normal aims for about 5-10 minutes for a couple; "long" (sips on, or Naughty heat) for about 10-20.
-const ROUNDS = { wyr: [25, 50], mlt: [25, 50], nhie: [30, 50], truths: [15, 15], deep: [10, 15], meld: [10, 25], guess: [15, 30], ttl: [10, 15], spill: [15, 30], funny: [15, 30], who: [10, 20] };
+// Prompts per game. Two-player Guess rounds are adjusted to complete pairs by the server.
+// [normal, long]. Normal aims for about 5-10 minutes for a couple; "long" for about 10-20.
+const ROUNDS = { wyr: [15, 20], mlt: [15, 20], nhie: [15, 20], truths: [15, 15], deep: [10, 15], meld: [10, 20], guess: [15, 30], ttl: [10, 15], spill: [15, 25], funny: [15, 30], who: [10, 20] };
 for (const [id, n] of Object.entries(ROUNDS)) if (GAMES[id]) GAMES[id].rounds = n;
 // what shows on each side of the app, in order
 const SHELVES = {
@@ -39,6 +39,7 @@ const SHELVES = {
 const SIPS_GAMES = ['wyr', 'nhie', 'mlt', 'guess', 'spill', 'ttl', 'meld', 'funny'];
 
 const PROMPTS = require('./prompts.json');
+const EXTRA = require('./more-prompts.json');
 function build(mode, p) {
   const r = p.row;
   const card = { id: p.id, aud: p.aud, heat: mode === 'deep' ? 0 : r[0] | 0, en: {}, pt: {} };
@@ -57,11 +58,12 @@ function build(mode, p) {
   return card;
 }
 const DECKS = {};
-for (const mode of Object.keys(GAMES)) DECKS[mode] = (PROMPTS[mode] || []).map((p) => build(mode, p));
+// wyr-w7 duplicates wyr-b1. Keep the original row for historical references.
+for (const mode of Object.keys(GAMES)) DECKS[mode] = [...PROMPTS[mode], ...EXTRA[mode]].map(p => build(mode,p));
 const TYPES = Object.fromEntries(Object.entries(GAMES).map(([k, g]) => [k, g.type]));
 const LABELS = {
-  en: { yes: 'Yes', no: 'No', have: 'I have 🙋', never: 'Never 😇', willAnswer: 'Will answer', willSkip: 'Will sip 🍺', skipped: 'Skipped and sipped 🍺', lieMark: '🤥 The lie' },
-  pt: { yes: 'Sim', no: 'Não', have: 'Eu já fiz 🙋', never: 'Nunca 😇', willAnswer: 'Vai responder', willSkip: 'Vai beber 🍺', skipped: 'Pulou e bebeu 🍺', lieMark: '🤥 A mentira' },
+  en: { yes: 'Yes', no: 'No', have: 'I have 🙋', never: 'Never 😇', willAnswer: 'Will answer', willSkip: 'Will pass', skipped: 'Passed', lieMark: '🤥 The lie' },
+  pt: { yes: 'Sim', no: 'Não', have: 'Eu já fiz 🙋', never: 'Nunca 😇', willAnswer: 'Vai responder', willSkip: 'Vai pular', skipped: 'Pulou', lieMark: '🤥 A mentira' },
 };
 const AVATARS = ['🦊', '🐻', '🐰', '🐱', '🐶', '🦉', '🐼', '🦝', '🐕', '🐙', '🦄', '🌻', '🌙', '⭐', '💜', '🔥'];
 const COLORS = ['#ff6fa8', '#8b7bff', '#5ee0a0', '#ffb84d', '#4dc3ff', '#ff8a65'];

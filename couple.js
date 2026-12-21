@@ -106,7 +106,8 @@ function addRound(s, used, earned) {
   s.sparks += earned;
   if (used) {
     for (const [mode, ids] of Object.entries(used)) {
-      const set = new Set([...(s.seen[mode] || []), ...ids]);
+      const set = new Set(s.seen[mode] || []);
+      for (const id of ids) { set.delete(id); set.add(id); }
       s.seen[mode] = [...set].slice(-500);
     }
   }
