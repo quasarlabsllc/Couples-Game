@@ -3,6 +3,7 @@ import re
 srv=open('game-server.js',encoding='utf-8').read()
 decks=open('decks.js',encoding='utf-8').read().replace("module.exports = { DECKS, TYPES, GAMES, SHELVES, SIPS_GAMES, LABELS, AVATARS, COLORS };","").replace("'use strict';","")
 decks=decks.replace("const PROMPTS = require('./prompts.json');","const PROMPTS = "+open('prompts.json',encoding='utf-8').read()+";")
+decks=decks.replace("const EXTRA = require('./more-prompts.json');","const EXTRA = "+open('more-prompts.json',encoding='utf-8').read()+";")
 assert 'require(' not in decks
 cpl=open('couple.js',encoding='utf-8').read().replace("'use strict';","")
 cpl=cpl[:cpl.index('module.exports')]
@@ -59,7 +60,7 @@ let DAYOFF=PV0?PV0.dayoff||0:0;const COUPLES=PV0?PV0.couples||{}:{};const dayNow
 const DAILY_POOL_P=DECKS.deep.filter(c=>c.aud!=='f'&&c.lvl<=2);
 const cpl=(id)=>COUPLES[id]||(COUPLES[id]=C.fresh());
 function afterRound(){if(!ROOM)return;const st=ROOM.state;const ids=st.players;const key=(st.phase||'')+':'+st.played+':'+(st.card&&st.card.id);
-  if((st.phase==='reveal'||st.phase==='over')&&ids.length===2&&ROOM.__counted!==key){ROOM.__counted=key;const o=ids.find(x=>x!=='me');C.addRound(cpl(o),st.used,roundSparks(st));}}
+  if((st.phase==='reveal'||st.phase==='over')&&ids.length===2&&ROOM.__counted!==key){ROOM.__counted=key;const o=ids.find(x=>x!=='me');C.addRound(cpl(o),{[st.mode]:[st.card.id]},roundSparks(st));}}
 function coupleResp(o){const s=cpl(o);const names={me:ME.name,bot:'Fudge',bot2:'Biscuit'};return {couple:C.view(s,'me',o,dayNow(),ME.lang,DAILY_POOL_P,'me|'+o,names)};}
 const realFetch=window.fetch.bind(window);
 window.fetch=async(url,opts={})=>{const res=await mockFetch(url,opts);setTimeout(pvSave,0);return res;};
@@ -70,7 +71,7 @@ const mockFetch=async(url,opts={})=>{
   const ok=(d,s=200)=>new Response(JSON.stringify(d),{status:s});
   const err=(s,e)=>new Response(JSON.stringify({error:e}),{status:s});
   try{
-  if(path==='/api/meta')return ok({avatars:AVATARS,colors:COLORS,shelves:SHELVES,games:MODE_IDS.map(id=>({id,icon:GAMES[id].icon,color:GAMES[id].color,players:GAMES[id].players||[2,8],name:GAMES[id].name,desc:GAMES[id].desc,count:DECKS[id].length,spicy:DECKS[id].filter(c=>c.heat===2).length,sips:SIPS_GAMES.includes(id),minHeat:GAMES[id].minHeat||0}))});
+  if(path==='/api/meta')return ok({avatars:AVATARS,colors:COLORS,shelves:SHELVES,games:MODE_IDS.map(id=>({id,icon:GAMES[id].icon,color:GAMES[id].color,players:GAMES[id].players||[2,8],name:GAMES[id].name,desc:GAMES[id].desc,count:DECKS[id].filter(c=>c.id!=='wyr-w7').length,spicy:DECKS[id].filter(c=>c.heat===2).length,sips:SIPS_GAMES.includes(id),minHeat:GAMES[id].minHeat||0}))});
   const mk=(o)=>{ME=Object.assign({id:'me',name:'You',avatar:'🦊',color:'#ff6fa8',lang:'en',friendCode:'YOU123',photo:null,savedPhoto:null,usePhoto:true,username:null,email:null,hasAccount:false,admin:true},o);return ME;};
   const sync=()=>{ME.photo=ME.savedPhoto&&ME.usePhoto?ME.savedPhoto:null;return ME;};
   if(path==='/api/signup'){mk({name:String(body.name||'').trim()||'You',avatar:body.avatar,color:body.color,lang:body.lang,savedPhoto:body.photo||null,usePhoto:body.usePhoto!==false});return ok({token:'a'.repeat(64),user:sync()},201);}
@@ -118,6 +119,7 @@ const mockFetch=async(url,opts={})=>{
     if(act==='invite'){const add=['bot','bot2'].find(x=>!st.players.includes(x));if(!add)return err(409,'Everyone is already here');st.players.push(add);st.scores[add]=0;if(st.mode==='nhie')st.fingers[add]=5;botSay(add,add==='bot'?'Hi! I am Fudge 🦊':'Oi! Eu sou o Biscuit 🐕');}
     else if(act==='mode'){startMode(st,ROOM,body);st.picks={};}
     else if(act==='pick'){st.picks=st.picks||{};st.picks.me=st.picks.me===body.mode?null:body.mode;}
+    else if(act==='length')setLength(st,body);
     else if(act==='heat')setHeat(st,body);
     else if(act==='sips')setSips(st,body);
     else if(act==='audience')setAudience(st,body);
