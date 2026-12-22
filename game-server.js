@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { Pool } = require('pg');
-const { DECKS, TYPES, GAMES, SHELVES, SIPS_GAMES, LABELS, AVATARS, COLORS, eligibility } = require('./decks');
+const { DECKS, TYPES, GAMES, SHELVES, SIPS_GAMES, LABELS, AVATARS, COLORS, eligibility, recommend } = require('./decks');
 const C = require('./couple');
 
 if (!process.env.DATABASE_URL) {
@@ -238,6 +238,7 @@ async function withRoom(code, uid, mutate, { join = false } = {}) {
       const lim = room.state.mode && GAMES[room.state.mode].players;
       if (lim && ids.length + 1 > lim[1]) fail(409, 'This game is full. Try again after it ends.');
       room.state.players = [...ids, uid];
+      room.state.heatVote = null;
       room.state.scores[uid] = 0;
       if (room.state.mode === 'nhie') room.state.fingers[uid] = FINGERS;
       if (!room.p2) room.p2 = uid;
@@ -611,8 +612,12 @@ function startMode(state, room, body) {
   const el = eligibility(body.mode, { audience: state.audience, count: ids.length, linked: room.linkVerified === true });
   if (!el.ok) fail(409, el.message);
   if (typeof body.sips === 'boolean') state.sips = body.sips;
+  // Starting a game never raises the heat. A hotter level needs everyone to agree first (setHeat / voteHeat).
+  if ([0, 1, 2].includes(body.heat) && body.heat > (state.heat || 0)) fail(409, 'Turning up the heat needs everyone to agree first');
   if ([0, 1, 2].includes(body.heat)) state.heat = body.heat;
-  if (GAMES[body.mode].minHeat && (state.heat || 0) < GAMES[body.mode].minHeat) state.heat = GAMES[body.mode].minHeat;
+  if (GAMES[body.mode].minHeat && (state.heat || 0) < GAMES[body.mode].minHeat) fail(409, 'This game needs a hotter level. Everyone has to agree to raise the heat first.');
+  state.heatVote = null;
+  state.recent = [body.mode, ...(state.recent || []).filter((x) => x !== body.mode)].slice(0, 6);
   state.mode = body.mode;
   state.sessionLimit = pairedGuessLimit(state.mode, ids.length, configuredLimit(state));
   // Everything that decides rewards is frozen here. A replay starts a new session with a new id.
@@ -631,10 +636,31 @@ function nextCard(state, room) {
   drawCard(state, room);
 }
 
-function setHeat(state, body) {
+// Lowering heat is immediate. Raising it needs every player in the room to agree.
+function setHeat(state, body, room, uid, bots = []) {
   if (![0, 1, 2].includes(body.heat)) fail(400, 'Pick a heat level');
   if (state.mode) fail(409, 'Change heat in the lobby');
-  state.heat = body.heat;
+  if (body.heat <= (state.heat || 0)) { state.heat = body.heat; state.heatVote = null; return; }
+  const ids = idsOf(room);
+  const yes = [...new Set([uid, ...ids.filter((id) => bots.includes(id))])];
+  if (ids.every((id) => yes.includes(id))) { state.heat = body.heat; state.heatVote = null; return; }
+  state.heatVote = { to: body.heat, by: uid, yes };
+}
+function voteHeat(state, room, uid, agree) {
+  const v = state.heatVote, ids = idsOf(room);
+  if (!v) fail(409, 'Nothing to agree to');
+  if (state.mode) fail(409, 'Change heat in the lobby');
+  if (!ids.includes(uid)) fail(403, 'You are not in this room');
+  if (!agree) { state.heatVote = null; return; }
+  if (!v.yes.includes(uid)) v.yes.push(uid);
+  if (ids.every((id) => v.yes.includes(id))) { state.heat = v.to; state.heatVote = null; }
+}
+function pickSurprise(state, room) {
+  const ids = idsOf(room);
+  const ctx = { audience: state.audience, count: ids.length, linked: room.linkVerified === true };
+  const all = recommend(ctx, { heat: state.heat || 0, recent: state.recent || [], limit: 99 });
+  if (!all.length) fail(409, 'No game fits this group yet');
+  return all[crypto.randomInt(all.length)];
 }
 
 function setLength(state, body) {
@@ -648,6 +674,7 @@ function setSips(state, body) {
 
 function setAudience(state, body, room) {
   if (body.audience !== 'couple' && body.audience !== 'friends') fail(400, 'Pick partners or friends');
+  state.heatVote = null;
   if (body.audience === 'couple' && !(idsOf(room).length === 2 && room.linkVerified)) fail(409, 'Couples needs exactly two linked partners. Play as friends instead.');
   state.audience = body.audience;
   state.session = null;
@@ -854,6 +881,10 @@ function roomView(room, state, players, uid, lang) {
     counts,
     audience: state.audience,
     couplesOk: !!(room.linkVerified && idsOf(room).length === 2),
+    eligibility: Object.fromEntries(MODE_IDS.map((id) => [id, eligibility(id, { audience: state.audience, count: players.length, linked: room.linkVerified === true })])),
+    recs: recommend({ audience: state.audience, count: players.length, linked: room.linkVerified === true }, { heat: state.heat || 0, recent: state.recent || [] }),
+    recent: (state.recent || []).slice(0, 5),
+    heatVote: state.heatVote ? { to: state.heatVote.to, by: state.heatVote.by, yes: state.heatVote.yes, need: players.length } : null,
     heat: state.heat || 0,
     sips: !!state.sips,
     winner: winner ? { id: winner.id, name: winner.name } : null,
@@ -1516,8 +1547,20 @@ async function handleApi(req, res, url) {
       }
       if (action === 'heat') {
         const body = await readJson(req);
-        await withRoom(code, me.id, (state, room, uid) => { hostOnly(room, uid); setHeat(state, body); });
+        const bots = (await pool.query('SELECT id FROM users WHERE is_bot')).rows.map((r) => r.id);
+        await withRoom(code, me.id, (state, room, uid) => { hostOnly(room, uid); setHeat(state, body, room, uid, bots); });
         return send(res, 200, { ok: true });
+      }
+      if (action === 'heatVote') {
+        const body = await readJson(req);
+        await withRoom(code, me.id, (state, room, uid) => { voteHeat(state, room, uid, body.agree === true); });
+        return send(res, 200, { ok: true });
+      }
+      if (action === 'surprise') {
+        // Only suggests a game. The host confirms it, and it starts through the normal path with the room's own heat and sips.
+        let mode = null;
+        await withRoom(code, me.id, (state, room, uid) => { hostOnly(room, uid); if (state.mode) fail(409, 'A game is already running'); mode = pickSurprise(state, room); });
+        return send(res, 200, { mode });
       }
       if (action === 'sips') {
         const body = await readJson(req);

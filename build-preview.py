@@ -1,7 +1,7 @@
 # Builds public/preview.html: the real UI + real game logic, with a simulated partner and no server.
 import re
 srv=open('game-server.js',encoding='utf-8').read()
-decks=open('decks.js',encoding='utf-8').read().replace("module.exports = { DECKS, TYPES, GAMES, SHELVES, SIPS_GAMES, LABELS, AVATARS, COLORS, MAX_ROOM, eligibility };","").replace("'use strict';","")
+decks=open('decks.js',encoding='utf-8').read().replace("module.exports = { DECKS, TYPES, GAMES, SHELVES, SIPS_GAMES, LABELS, AVATARS, COLORS, MAX_ROOM, eligibility, recommend };","").replace("'use strict';","")
 decks=decks.replace("const PROMPTS = require('./prompts.json');","const PROMPTS = "+open('prompts.json',encoding='utf-8').read()+";")
 decks=decks.replace("const EXTRA = require('./more-prompts.json');","const EXTRA = "+open('more-prompts.json',encoding='utf-8').read()+";")
 assert 'require(' not in decks
@@ -10,6 +10,7 @@ cpl=cpl[:cpl.index('module.exports')]
 cpl="const C = (() => {\n"+cpl+"\nreturn { fresh, norm, today, view, answerDaily, markSeen, credit, buy, place, setTheme, setFrame, keep, unkeep, liveStreak, completeDay, SPARKS };\n})();\n"
 
 logic=srv[srv.index("/* ---------- game logic ---------- */"):srv.index("/* ---------- API ---------- */")]
+logic=logic.replace("crypto.randomInt(all.length)","Math.floor(Math.random()*all.length)")
 logic=logic.replace("crypto.randomUUID()","('s'+Math.random().toString(36).slice(2))")
 logic=logic.replace("const sha = (x) => crypto.createHash('sha1').update(x).digest('hex');","const sha=(x)=>{let h=5381;for(const c of x)h=((h*33)^c.charCodeAt(0))>>>0;return String(h).padStart(12,'0');};")
 ns=srv[srv.index("const MAX_PLAYERS"):srv.index("async function loadRoom")]
@@ -128,7 +129,9 @@ const mockFetch=async(url,opts={})=>{
     else if(act==='mode'){startMode(st,ROOM,body);st.picks={};}
     else if(act==='pick'){st.picks=st.picks||{};st.picks.me=st.picks.me===body.mode?null:body.mode;}
     else if(act==='length')setLength(st,body);
-    else if(act==='heat')setHeat(st,body);
+    else if(act==='heat')setHeat(st,body,ROOM,'me',['bot','bot2']);
+    else if(act==='heatVote')voteHeat(st,ROOM,'me',body.agree===true);
+    else if(act==='surprise'){const mode=pickSurprise(st,ROOM);return ok({mode});}
     else if(act==='sips')setSips(st,body);
     else if(act==='audience')setAudience(st,body,ROOM);
     else if(act==='submit'){submit(st,ROOM,'me',body);afterRound();}

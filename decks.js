@@ -59,6 +59,16 @@ function eligibility(id, { audience, count, linked }) {
   if (count > g.max) return { ok: false, code: 'count_max', message: `${g.name.en} is for up to ${g.max} players` };
   return { ok: true };
 }
+// Up to three games this room can actually start right now: never-played first, then the one played longest ago.
+// Heat-locked titles are left out so a suggestion can never ask the group to turn the heat up.
+function recommend(ctx, { heat = 0, recent = [], limit = 3 } = {}) {
+  const order = SHELVES[ctx.audience === 'friends' ? 'friends' : 'couple'];
+  const ok = order.filter((id) => eligibility(id, ctx).ok && (GAMES[id].minHeat || 0) <= heat);
+  const age = (id) => { const i = recent.indexOf(id); return i < 0 ? Infinity : i; };
+  const ranked = ok.map((id, k) => ({ id, k })).sort((a, b) => age(b.id) - age(a.id) || a.k - b.k).map((x) => x.id);
+  const fresh = ranked.filter((id) => id !== recent[0]);
+  return (fresh.length >= limit ? fresh : [...fresh, ...ranked.filter((id) => id === recent[0])]).slice(0, limit);
+}
 // games with a sips rule
 const SIPS_GAMES = ['wyr', 'nhie', 'mlt', 'guess', 'spill', 'ttl', 'meld', 'funny'];
 
@@ -92,4 +102,4 @@ const LABELS = {
 const AVATARS = ['🦊', '🐻', '🐰', '🐱', '🐶', '🦉', '🐼', '🦝', '🐕', '🐙', '🦄', '🌻', '🌙', '⭐', '💜', '🔥'];
 const COLORS = ['#ff6fa8', '#8b7bff', '#5ee0a0', '#ffb84d', '#4dc3ff', '#ff8a65'];
 
-module.exports = { DECKS, TYPES, GAMES, SHELVES, SIPS_GAMES, LABELS, AVATARS, COLORS, MAX_ROOM, eligibility };
+module.exports = { DECKS, TYPES, GAMES, SHELVES, SIPS_GAMES, LABELS, AVATARS, COLORS, MAX_ROOM, eligibility, recommend };
