@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { Pool } = require('pg');
-const { DECKS, TYPES, GAMES, SHELVES, SIPS_GAMES, LABELS, AVATARS, COLORS, eligibility, recommend } = require('./decks');
+const { DECKS, TYPES, GAMES, SHELVES, SIPS_GAMES, LABELS, AVATARS, COLORS, eligibility, recommend, VARIANTS, DRAFT, DRAFT_ORDER } = require('./decks');
 const C = require('./couple');
 
 if (!process.env.DATABASE_URL) {
@@ -269,11 +269,20 @@ async function linkedPair(db, a, b) {
 
 /* ---------- game logic ---------- */
 // The live library and the offline preview share the same shelves and examples.
+// Library examples for Date Night Draft: three options from a real decision, for each setting.
+function draftSamples() {
+  return ['together', 'remote'].map((setting) => {
+    const o = DRAFT.decisions.food[setting].slice(0, 3);
+    const title = (l) => `${DRAFT.decisions.food[l]} · ${setting === 'together' ? (l === 'pt' ? 'Juntos' : 'Together') : (l === 'pt' ? 'À distância' : 'Remote')}`;
+    return { aud: 'c', en: { text: title('en'), options: o.map((x) => x.en) }, pt: { text: title('pt'), options: o.map((x) => x.pt) } };
+  });
+}
 function libraryGames() {
   return MODE_IDS.map(id => {
     const g = GAMES[id], samples = {};
     for (const h of [0, 1, 2]) {
-      const pool = DECKS[id].filter(c => (c.lvl ? c.lvl - 1 : c.heat) === h);
+      const hh = GAMES[id].heats.includes(h) ? h : 0;
+      const pool = DECKS[id].filter(c => (c.lvl ? c.lvl - 1 : c.heat) === hh);
       // Include an example for each supported audience before filling the second slot.
       const selected = new Set();
       for (const [shelf, aud] of [['couple', 'c'], ['friends', 'f']]) {
@@ -285,15 +294,15 @@ function libraryGames() {
         if (selected.size >= 2) break;
         if (card.aud === 'b' || SHELVES[card.aud === 'c' ? 'couple' : 'friends'].includes(id)) selected.add(card);
       }
-      samples[h] = [...selected].map(({ en, pt, aud }) => ({ en, pt, aud }));
+      samples[h] = id === 'draft' ? draftSamples() : [...selected].map(({ en, pt, aud }) => ({ en, pt, aud }));
     }
     return { id, icon: g.icon, color: g.color, tags: g.tags, players: g.players || [2, MAX_PLAYERS],
       name: g.name, desc: g.desc, rounds: g.rounds, count: DECKS[id].filter(c => c.id !== 'wyr-w7').length, spicy: DECKS[id].filter(c => c.heat === 2).length,
-      sips: SIPS_GAMES.includes(id), minHeat: g.minHeat || 0, samples };
+      sips: SIPS_GAMES.includes(id), minHeat: g.minHeat || 0, heats: g.heats, minutes: g.minutes || null, samples };
   });
 }
 
-const isGuessType = (type) => type === 'write_guess' || type === 'pick_guess' || type === 'spotlight' || type === 'whosaid' || type === 'hotseat' || type === 'ttl' || type === 'meld' || type === 'funny';
+const isGuessType = (type) => type === 'rank' || type === 'write_guess' || type === 'pick_guess' || type === 'spotlight' || type === 'whosaid' || type === 'hotseat' || type === 'ttl' || type === 'meld' || type === 'funny';
 // Who Said It: answers are shown in a shuffled order that is the same for everyone and changes every prompt
 const sha = (x) => crypto.createHash('sha1').update(x).digest('hex');
 const anonOrder = (state, room) => idsOf(room).slice().sort((a, b) => sha(`${state.played}|${a}`).localeCompare(sha(`${state.played}|${b}`)));
@@ -301,7 +310,7 @@ const anonOrder = (state, room) => idsOf(room).slice().sort((a, b) => sha(`${sta
 function neededIds(state, room) {
   const ids = idsOf(room);
   const card = state.card && CARD_INDEX[state.card.id];
-  if (card && (card.type === 'spotlight' || card.type === 'hotseat' || card.type === 'ttl' || card.type === 'meld')) return state.phase === 'guess' ? ids.filter((id) => id !== state.spot) : [state.spot];
+  if (card && (card.type === 'spotlight' || card.type === 'rank' || card.type === 'draft' || card.type === 'hotseat' || card.type === 'ttl' || card.type === 'meld')) return state.phase === 'guess' ? ids.filter((id) => id !== state.spot) : [state.spot];
   return state.phase === 'guess' ? ids : activeIds(state, room);
 }
 // who still has to answer this round (in Never Have I Ever, players with no fingers left sit out)
@@ -369,8 +378,19 @@ function parseSubmission(card, body, uid, ids, state, room) {
   }
   const optionCount = card.en.options ? card.en.options.length : 0;
   const validPick = Number.isInteger(body.i) && body.i >= 0 && body.i < optionCount;
+  if (type === 'rank') {
+    const n = card.en.options.length;
+    const o = body.order;
+    if (!Array.isArray(o) || o.length !== n || new Set(o).size !== n || !o.every((x) => Number.isInteger(x) && x >= 0 && x < n)) fail(400, 'Put all four in order');
+    return { order: o.slice() };
+  }
   if (type === 'pick' || type === 'pick_guess' || type === 'spotlight') {
     if (!validPick) fail(400, 'Pick one option');
+    // Risk It: the guesser also bets how sure they are. The bet is hidden until the reveal.
+    if (type === 'spotlight' && state.variant === 'risk' && state.phase === 'guess') {
+      if (![1, 2, 3].includes(body.c)) fail(400, 'Choose how sure you are: 1, 2 or 3');
+      return { i: body.i, c: body.c };
+    }
     return { i: body.i };
   }
   if (type === 'pick_write') {
@@ -395,6 +415,34 @@ function parseSubmission(card, body, uid, ids, state, room) {
   fail(400, 'Unknown card type');
 }
 
+// Date Night Draft: the drafter picks one of three options, asks for a fresh three, or passes. A redraw or a pass never pays.
+const draftKey = (card) => card.id.replace(/^draft-/, '');
+const draftOptionIds = (key, setting) => DRAFT.decisions[key][setting].map((_, i) => `${setting}.${key}.${i}`);
+function draftLabel(id, lang) {
+  const [setting, key, i] = String(id).split('.');
+  const o = DRAFT.decisions[key] && DRAFT.decisions[key][setting] && DRAFT.decisions[key][setting][Number(i)];
+  return o ? (o[lang] || o.en) : null;
+}
+function dealDraft(state, card, fresh) {
+  const pool = draftOptionIds(draftKey(card), state.variant).filter((id) => fresh.includes(id));
+  const out = [];
+  while (out.length < 3 && pool.length) out.push(pool.splice(crypto.randomInt(pool.length), 1)[0]);
+  return out;
+}
+function submitDraft(state, room, uid, body, card) {
+  const d = state.draft;
+  if (body.redraw === true) {
+    const unseen = draftOptionIds(draftKey(card), state.variant).filter((id) => !d.seen.includes(id));
+    if (unseen.length < 3) fail(409, 'That was every option. Pick one or pass.');
+    d.offer = dealDraft(state, card, unseen); d.seen.push(...d.offer); d.redraws += 1;
+    return;
+  }
+  if (body.pass === true) state.answers[uid] = { skip: true };
+  else if (d.offer.includes(body.opt)) state.answers[uid] = { opt: body.opt };
+  else fail(400, 'Pick one of the three options');
+  finishRound(state, room);
+}
+
 function submit(state, room, uid, body) {
   if (state.phase !== 'answer' && state.phase !== 'guess') fail(409, 'Nothing to answer right now');
   const ids = idsOf(room);
@@ -403,6 +451,7 @@ function submit(state, room, uid, body) {
   const bucket = state.phase === 'answer' ? state.answers : state.guesses;
   if (bucket[uid]) fail(409, 'You already answered');
   const card = CARD_INDEX[state.card.id];
+  if (card.type === 'draft') return submitDraft(state, room, uid, body, card);
   bucket[uid] = parseSubmission(card, body, uid, ids, state, room);
   if (!need.every((id) => bucket[id])) return;
   // Spill or Sip: no betting. The hot seat answers or skips and the round ends.
@@ -413,12 +462,13 @@ function submit(state, room, uid, body) {
   finishRound(state, room);
 }
 
-const COOP = ['pick', 'mlt', 'write', 'pick_write', 'nhie']; // games where you score together, so no winner
+const COOP = ['pick', 'mlt', 'write', 'pick_write', 'nhie', 'draft']; // games where you score together, so no winner
 const configuredLimit = (state) => { const r = state.mode && GAMES[state.mode] && GAMES[state.mode].rounds; return r ? r[state.extended ? 1 : 0] : null; };
 
 // Keep the payout schedule stable if room options change during play.
+// Round limits that must give every player the same number of turns: two-player Guess (16), three-player Rank Me (9).
 const pairedGuessLimit = (mode, count, limit) =>
-  mode === 'guess' && count === 2 && limit === 15 ? 16 : limit;
+  mode === 'guess' && count === 2 && limit === 15 ? 16 : mode === 'rank' && count === 3 && limit === 8 ? 9 : limit;
 
 function roundLimit(state) {
   if (!state.mode) return null;
@@ -433,7 +483,7 @@ function roundLimit(state) {
 // A mode with identical round limits (Pick & Tell) never pays double for changing heat.
 function roundSparks(state) {
   if (!['reveal', 'over'].includes(state.phase)) return 0;
-  if (state.mode === 'spill' && state.answers[state.spot]?.skip) return 0;
+  if ((state.mode === 'spill' || state.mode === 'draft') && state.answers[state.spot]?.skip) return 0;
   const limit = roundLimit(state), n = state.played;
   if (!limit || n < 1 || n > limit) return 0;
   const [standard, extended] = GAMES[state.mode].rounds;
@@ -485,12 +535,35 @@ function finishRound(state, room) {
       if (!g) continue;
       points[uid] = order.reduce((n, owner, k) => n + (owner !== uid && g.map[k] === owner ? 1 : 0), 0);
     }
-  } else if (card.type === 'spotlight') {
+  } else if (card.type === 'rank') {
+    // The spotlight player's order is the answer. Guessers earn 1 per correct position, plus 2 for a perfect order.
     const actual = state.answers[state.spot];
     if (actual) points[state.spot] = 1;
     for (const uid of ids) {
-      if (uid === state.spot) continue;
-      if (state.guesses[uid] && actual && state.guesses[uid].i === actual.i) points[uid] = 2;
+      const g = state.guesses[uid];
+      if (uid === state.spot || !g || !actual) continue;
+      const hits = actual.order.filter((o, k) => g.order[k] === o).length;
+      points[uid] = hits + (hits === actual.order.length ? 2 : 0);
+    }
+  } else if (card.type === 'draft') {
+    const a = state.answers[state.spot];
+    state.plan = state.plan || {};
+    state.plan[card.id] = { by: state.spot, opt: (a && a.opt) || null };
+  } else if (card.type === 'spotlight') {
+    const actual = state.answers[state.spot];
+    if (state.variant === 'risk') {
+      // Risk It: the guesser's confidence (1, 2 or 3) is won on a match and lost on a miss. Totals may go below zero.
+      for (const uid of ids) {
+        const g = state.guesses[uid];
+        if (uid === state.spot || !g || !actual) continue;
+        points[uid] = (g.i === actual.i ? 1 : -1) * (g.c || 1);
+      }
+    } else {
+      if (actual) points[state.spot] = 1;
+      for (const uid of ids) {
+        if (uid === state.spot) continue;
+        if (state.guesses[uid] && actual && state.guesses[uid].i === actual.i) points[uid] = 2;
+      }
     }
   } else if (card.type === 'pick' || card.type === 'mlt') {
     // together games: a star for each player whose pick matches someone else's
@@ -545,6 +618,7 @@ const allowed = (c, state) => c.id !== 'wyr-w7' && c.heat <= (state.heat || 0) &
 // Build one server-side order. Only cards actually shown enter the replay history.
 function planCards(state) {
   const mode = state.mode, limit = roundLimit(state);
+  if (mode === 'draft') return DRAFT_ORDER[state.extended ? 'true' : 'false'].slice(state.played, limit);
   const prior = state.played ? state.history.slice(-state.played).map(r => r.cardId) : [];
   const recent = new Map((state.used[mode] || []).map((id, i) => [id === 'wyr-w7' ? 'wyr-b1' : id, i]));
   const pool = DECKS[mode].filter(c => allowed(c, state) && !prior.includes(c.id) && !(c.id === 'wyr-b1' && prior.includes('wyr-w7')));
@@ -598,6 +672,11 @@ function drawCard(state, room) {
   state.answers = {};
   state.guesses = {};
   state.played += 1;
+  state.draft = null;
+  if (CARD_INDEX[id].type === 'draft') {
+    const offer = dealDraft(state, CARD_INDEX[id], draftOptionIds(draftKey(CARD_INDEX[id]), state.variant));
+    state.draft = { offer, seen: offer.slice(), redraws: 0 };
+  }
 }
 
 function resetToLobby(state) {
@@ -607,7 +686,12 @@ function resetToLobby(state) {
 
 function startMode(state, room, body) {
   if (body.mode === null) return resetToLobby(state);
-  if (!MODE_IDS.includes(body.mode)) fail(400, 'Unknown game');
+  if (!MODE_IDS.includes(body.mode) && !VARIANTS[body.mode]) fail(400, 'Unknown game');
+  // Risk It is Guess the Answer with a bet; it starts the same way but freezes variant = 'risk'.
+  let mode = body.mode, variant = body.variant || null;
+  if (VARIANTS[mode]) { variant = mode; mode = VARIANTS[mode].of; }
+  if (mode === 'draft' && !['remote', 'together'].includes(variant)) fail(400, 'Choose Remote or Together');
+  if (mode !== 'draft' && !VARIANTS[body.mode]) variant = null;
   const ids = idsOf(room);
   const el = eligibility(body.mode, { audience: state.audience, count: ids.length, linked: room.linkVerified === true });
   if (!el.ok) fail(409, el.message);
@@ -615,19 +699,21 @@ function startMode(state, room, body) {
   // Starting a game never raises the heat. A hotter level needs everyone to agree first (setHeat / voteHeat).
   if ([0, 1, 2].includes(body.heat) && body.heat > (state.heat || 0)) fail(409, 'Turning up the heat needs everyone to agree first');
   if ([0, 1, 2].includes(body.heat)) state.heat = body.heat;
-  if (GAMES[body.mode].minHeat && (state.heat || 0) < GAMES[body.mode].minHeat) fail(409, 'This game needs a hotter level. Everyone has to agree to raise the heat first.');
+  if (GAMES[mode].minHeat && (state.heat || 0) < GAMES[mode].minHeat) fail(409, 'This game needs a hotter level. Everyone has to agree to raise the heat first.');
   state.heatVote = null;
   state.recent = [body.mode, ...(state.recent || []).filter((x) => x !== body.mode)].slice(0, 6);
-  state.mode = body.mode;
+  state.mode = mode;
+  state.variant = variant;
+  state.plan = {}; state.planLines = null; state.keepAgree = []; state.keepSaved = false; state.draft = null;
   state.sessionLimit = pairedGuessLimit(state.mode, ids.length, configuredLimit(state));
   // Everything that decides rewards is frozen here. A replay starts a new session with a new id.
-  state.session = { id: crypto.randomUUID(), mode: state.mode, audience: state.audience, roster: ids.slice(), length: state.sessionLimit, extended: !!state.extended, variant: body.variant || null, linked: room.linkVerified === true, startedAt: Date.now() };
+  state.session = { id: crypto.randomUUID(), mode: state.mode, audience: state.audience, roster: ids.slice(), length: state.sessionLimit, extended: !!state.extended, variant, linked: room.linkVerified === true, startedAt: Date.now() };
   state.played = 0;
   state.queue = planCards(state);
   state.winner = null;
   state.ended = null;
   state.scores = Object.fromEntries(ids.map((id) => [id, 0]));
-  state.fingers = body.mode === 'nhie' ? Object.fromEntries(ids.map((id) => [id, FINGERS])) : {};
+  state.fingers = mode === 'nhie' ? Object.fromEntries(ids.map((id) => [id, FINGERS])) : {};
   drawCard(state, room);
 }
 
@@ -685,7 +771,7 @@ function setAudience(state, body, room) {
 
 function choicesFor(card, lang, players, uid) {
   const t = card.type;
-  if (t === 'pick' || t === 'pick_write' || t === 'pick_guess' || t === 'spotlight') {
+  if (t === 'pick' || t === 'pick_write' || t === 'pick_guess' || t === 'spotlight' || t === 'rank') {
     return card[lang].options.map((label, i) => ({ i, label }));
   }
   if (t === 'yesno') return [{ v: 'yes', label: LABELS[lang].yes }, { v: 'no', label: LABELS[lang].no }];
@@ -733,6 +819,9 @@ function cardView(cardId, lang, players, uid, spotId) {
 function displayValue(card, lang, v, players) {
   if (!v) return null;
   if (card.type === 'ttl' || card.type === 'meld' || card.type === 'funny') return null;
+  if (v.order) return v.order.map((i) => card[lang].options[i]).join(' › ');
+  if (v.opt) return draftLabel(v.opt, lang);
+  if (v.skip && card.type === 'draft') return lang === 'pt' ? 'Passou' : 'Passed';
   if (v.i !== undefined) return card[lang].options[v.i];
   if (v.t !== undefined) return v.t;
   if (v.v !== undefined) return card.type === 'nhie' ? LABELS[lang][v.v === 'yes' ? 'have' : 'never'] : LABELS[lang][v.v];
@@ -791,12 +880,19 @@ function renderRound(r, lang, players, sips) {
     }
   } else if (card.type === 'whosaid') {
     rows.forEach((row) => { row.guess = null; row.right = row.point; });
-  } else if (card.type === 'spotlight') {
+  } else if (card.type === 'spotlight' || card.type === 'rank') {
+    const actual = r.answers[spot];
     for (const row of rows) {
       const isSpot = row.id === spot;
       row.role = isSpot ? 'spot' : 'guesser';
       if (!isSpot) { row.answer = row.guess; row.guess = null; }
       row.about = (players.find((p) => p.id === spot) || {}).name;
+      const g = r.guesses && r.guesses[row.id];
+      if (!isSpot && g && g.c) row.conf = g.c;
+      if (card.type === 'rank' && !isSpot && g && actual) {
+        row.hits = actual.order.filter((o, k) => g.order[k] === o).length;
+        row.perfect = row.hits === actual.order.length;
+      }
     }
   } else if (card.en.options && card.type !== 'write') {
     tally = card[lang].options.map((label, i) => ({ label, count: players.filter((p) => r.answers[p.id] && r.answers[p.id].i === i).length }));
@@ -824,6 +920,34 @@ function renderRound(r, lang, players, sips) {
   }
   const ttlA = card.type === 'ttl' ? r.answers[spot] : null;
   return { cardId: card.id, mode: card.mode, type: card.type, text: whoTokens(nameSelf(card[lang].text, lang, card.type), players, r.spot), rows, tally, top, spot: spot || null, ttl: ttlA ? { statements: ttlA.s, lie: ttlA.lie } : null, meld };
+}
+
+// Date Night Draft: the three options on offer now, and the plan so far (final plan once the last decision is made).
+function draftLines(state, lang, players) {
+  const ext = state.session ? state.session.extended : !!state.extended;
+  const keys = (ext ? DRAFT.extended : DRAFT.standard);
+  return keys.map((key) => {
+    const p = (state.plan || {})['draft-' + key];
+    const by = p && players.find((x) => x.id === p.by);
+    return { key, title: DRAFT.decisions[key][lang], by: by ? by.name : null, done: !!p, passed: !!p && !p.opt, label: p && p.opt ? draftLabel(p.opt, lang) : null };
+  });
+}
+function draftView(state, lang, players) {
+  if (state.mode !== 'draft') return null;
+  const d = state.draft || { offer: [], seen: [], redraws: 0 };
+  const card = state.card && CARD_INDEX[state.card.id];
+  const lines = draftLines(state, lang, players);
+  const over = state.phase === 'over';
+  return {
+    setting: state.variant,
+    offer: state.phase === 'answer' ? d.offer.map((id) => ({ id, label: draftLabel(id, lang) })) : [],
+    canRedraw: !!card && state.phase === 'answer' && draftOptionIds(draftKey(card), state.variant).filter((id) => !d.seen.includes(id)).length >= 3,
+    redraws: d.redraws,
+    plan: lines,
+    final: over ? (state.planLines || lines.map((l) => `${l.title}: ${l.label || (lang === 'pt' ? 'Sem escolha' : 'No pick')}`)) : null,
+    edited: !!state.planLines,
+    keep: { agreed: state.keepAgree || [], saved: !!state.keepSaved },
+  };
 }
 
 function roomView(room, state, players, uid, lang) {
@@ -881,7 +1005,9 @@ function roomView(room, state, players, uid, lang) {
     counts,
     audience: state.audience,
     couplesOk: !!(room.linkVerified && idsOf(room).length === 2),
-    eligibility: Object.fromEntries(MODE_IDS.map((id) => [id, eligibility(id, { audience: state.audience, count: players.length, linked: room.linkVerified === true })])),
+    variant: state.variant || null,
+    draft: draftView(state, lang, players),
+    eligibility: Object.fromEntries([...MODE_IDS, ...Object.keys(VARIANTS)].map((id) => [id, eligibility(id, { audience: state.audience, count: players.length, linked: room.linkVerified === true })])),
     recs: recommend({ audience: state.audience, count: players.length, linked: room.linkVerified === true }, { heat: state.heat || 0, recent: state.recent || [] }),
     recent: (state.recent || []).slice(0, 5),
     heatVote: state.heatVote ? { to: state.heatVote.to, by: state.heatVote.by, yes: state.heatVote.yes, need: players.length } : null,
@@ -1005,6 +1131,9 @@ function botBody(card, state, room, uid) {
     order.forEach((id, k) => { if (id !== uid) map[k] = pickOne(ids.filter((x) => x !== uid)); });
     return { map };
   }
+  if (type === 'rank') return { order: [0, 1, 2, 3].sort(() => Math.random() - 0.5) };
+  if (type === 'draft') return { opt: state.draft.offer[0] };
+  if (type === 'spotlight' && state.variant === 'risk' && !answering) return { i: Math.floor(Math.random() * n), c: 1 + Math.floor(Math.random() * 3) };
   if (type === 'pick' || type === 'pick_guess' || type === 'spotlight' || type === 'pick_write') return { i: Math.floor(Math.random() * n) };
   if (type === 'yesno' || type === 'nhie') return { v: Math.random() < 0.5 ? 'yes' : 'no' };
   if (type === 'mlt') return { u: pickOne(ids) };
@@ -1054,7 +1183,8 @@ async function handleApi(req, res, url) {
   // two example cards per heat level for the Game Library (text only, no answers)
   if (method === 'GET' && pathname === '/api/meta') {
     const games = libraryGames();
-    return send(res, 200, { avatars: AVATARS, colors: COLORS, games, shelves: SHELVES });
+    const variants = Object.entries(VARIANTS).map(([id, v]) => ({ id, of: v.of, icon: v.icon, color: v.color, name: v.name, desc: v.desc, players: v.players, minHeat: 0 }));
+    return send(res, 200, { avatars: AVATARS, colors: COLORS, games, variants, shelves: SHELVES });
   }
 
   if (method === 'POST' && pathname === '/api/signup') {
@@ -1549,6 +1679,40 @@ async function handleApi(req, res, url) {
         const body = await readJson(req);
         const bots = (await pool.query('SELECT id FROM users WHERE is_bot')).rows.map((r) => r.id);
         await withRoom(code, me.id, (state, room, uid) => { hostOnly(room, uid); setHeat(state, body, room, uid, bots); });
+        return send(res, 200, { ok: true });
+      }
+      if (action === 'plan') {
+        // Either player can edit the final Date Night Draft plan. Editing clears any "keep it" agreement so both approve the final text.
+        const body = await readJson(req);
+        await withRoom(code, me.id, (state) => {
+          if (state.mode !== 'draft' || state.phase !== 'over') fail(409, 'The plan is not finished yet');
+          if (!Array.isArray(body.lines) || body.lines.length > 12) fail(400, 'Send the plan lines');
+          state.planLines = body.lines.map((l) => cleanText(l).slice(0, 200));
+          state.keepAgree = [];
+        });
+        return send(res, 200, { ok: true });
+      }
+      if (action === 'keepPlan') {
+        // One shared Keepsake, saved only when both partners agree to the final text, once per session.
+        const body = await readJson(req);
+        const r = await withRoom(code, me.id, (state, room, uid) => {
+          if (state.mode !== 'draft' || state.phase !== 'over') fail(409, 'The plan is not finished yet');
+          if (state.keepSaved) return { all: false };
+          const set = new Set(state.keepAgree || []);
+          if (body.agree === false) set.delete(uid); else set.add(uid);
+          state.keepAgree = [...set];
+          const ids = idsOf(room);
+          const s = state.session;
+          const all = ids.length === 2 && ids.every((id) => set.has(id)) && s && s.audience === 'couple' && room.linkVerified === true;
+          const players = ids.map((id) => ({ id, name: '' }));
+          const pt = me.lang === 'pt';
+          const lines = state.planLines ? state.planLines.map((t) => ({ name: '', text: t })) : draftLines(state, pt ? 'pt' : 'en', players).map((l) => ({ name: l.title, text: l.label || (pt ? 'Sem escolha' : 'No pick') }));
+          return { all, ids, sid: s && s.id, q: (pt ? 'Rascunho do Encontro · ' + (state.variant === 'remote' ? 'À distância' : 'Juntos') : 'Date Night Draft · ' + (state.variant === 'remote' ? 'Remote' : 'Together')), lines };
+        });
+        if (r.all) {
+          await coupleUpdate(r.ids[0], r.ids[1], (cs) => C.keep(cs, 'both', r.q, r.lines, 'draft:' + r.sid), { requireLink: true });
+          await withRoom(code, me.id, (state) => { state.keepSaved = true; });
+        }
         return send(res, 200, { ok: true });
       }
       if (action === 'remove') {

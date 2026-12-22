@@ -1,0 +1,1138 @@
+{
+"rank": [
+{
+"id": "rank-001",
+"aud": "b",
+"row": [
+0,
+"Rank these weekend plans, from {A}'s favorite to least favorite.",
+"Ordene estes planos de fim de semana, do favorito ao menos favorito de {A}.",
+[
+"A lazy day at home",
+"A day trip somewhere new",
+"Brunch with friends",
+"A long hike outside"
+],
+[
+"Um dia preguiçoso em casa",
+"Um passeio de um dia num lugar novo",
+"Brunch com amigos",
+"Uma trilha longa ao ar livre"
+]
+]
+},
+{
+"id": "rank-002",
+"aud": "b",
+"row": [
+0,
+"Rank these pizza toppings, from {A}'s favorite to least favorite.",
+"Ordene estes recheios de pizza, do favorito ao menos favorito de {A}.",
+[
+"Extra cheese",
+"Pepperoni",
+"Mushrooms",
+"Pineapple"
+],
+[
+"Queijo extra",
+"Calabresa",
+"Cogumelos",
+"Abacaxi"
+]
+]
+},
+{
+"id": "rank-003",
+"aud": "b",
+"row": [
+0,
+"Rank these seasons, from {A}'s favorite to least favorite.",
+"Ordene estas estações, da favorita à menos favorita de {A}.",
+[
+"Spring",
+"Summer",
+"Autumn",
+"Winter"
+],
+[
+"Primavera",
+"Verão",
+"Outono",
+"Inverno"
+]
+]
+},
+{
+"id": "rank-004",
+"aud": "b",
+"row": [
+0,
+"Rank these movie nights, from {A}'s favorite to least favorite.",
+"Ordene estas noites de cinema, da favorita à menos favorita de {A}.",
+[
+"A comedy",
+"A thriller",
+"A cozy animated film",
+"An old classic"
+],
+[
+"Uma comédia",
+"Um suspense",
+"Uma animação aconchegante",
+"Um clássico antigo"
+]
+]
+},
+{
+"id": "rank-005",
+"aud": "b",
+"row": [
+0,
+"Rank these breakfasts, from {A}'s favorite to least favorite.",
+"Ordene estes cafés da manhã, do favorito ao menos favorito de {A}.",
+[
+"Pancakes",
+"Eggs and toast",
+"Cereal",
+"Fresh fruit and yogurt"
+],
+[
+"Panquecas",
+"Ovos e torrada",
+"Cereal",
+"Frutas frescas com iogurte"
+]
+]
+},
+{
+"id": "rank-006",
+"aud": "b",
+"row": [
+0,
+"Rank these superpowers, from {A}'s favorite to least favorite.",
+"Ordene estes superpoderes, do favorito ao menos favorito de {A}.",
+[
+"Flying",
+"Invisibility",
+"Reading minds",
+"Pausing time"
+],
+[
+"Voar",
+"Invisibilidade",
+"Ler mentes",
+"Pausar o tempo"
+]
+]
+},
+{
+"id": "rank-007",
+"aud": "b",
+"row": [
+0,
+"Rank these pets, from {A}'s favorite to least favorite.",
+"Ordene estes bichinhos, do favorito ao menos favorito de {A}.",
+[
+"A dog",
+"A cat",
+"A rabbit",
+"A parrot"
+],
+[
+"Um cachorro",
+"Um gato",
+"Um coelho",
+"Um papagaio"
+]
+]
+},
+{
+"id": "rank-008",
+"aud": "b",
+"row": [
+0,
+"Rank these ice cream flavors, from {A}'s favorite to least favorite.",
+"Ordene estes sabores de sorvete, do favorito ao menos favorito de {A}.",
+[
+"Chocolate",
+"Vanilla",
+"Strawberry",
+"Mint chip"
+],
+[
+"Chocolate",
+"Baunilha",
+"Morango",
+"Menta com chocolate"
+]
+]
+},
+{
+"id": "rank-009",
+"aud": "b",
+"row": [
+0,
+"Rank these ways to spend a rainy day, from {A}'s favorite to least favorite.",
+"Ordene estas formas de passar um dia de chuva, da favorita à menos favorita de {A}.",
+[
+"Board games",
+"A book and tea",
+"A movie marathon",
+"Baking something"
+],
+[
+"Jogos de tabuleiro",
+"Um livro e chá",
+"Maratona de filmes",
+"Assar alguma coisa"
+]
+]
+},
+{
+"id": "rank-010",
+"aud": "b",
+"row": [
+0,
+"Rank these vacations, from {A}'s favorite to least favorite.",
+"Ordene estas férias, das favoritas às menos favoritas de {A}.",
+[
+"Beach resort",
+"Mountain cabin",
+"Big city adventure",
+"Road trip"
+],
+[
+"Resort na praia",
+"Cabana na montanha",
+"Aventura na cidade grande",
+"Viagem de carro"
+]
+]
+},
+{
+"id": "rank-011",
+"aud": "b",
+"row": [
+0,
+"Rank these snacks, from {A}'s favorite to least favorite.",
+"Ordene estes petiscos, do favorito ao menos favorito de {A}.",
+[
+"Popcorn",
+"Chips",
+"Chocolate",
+"Fresh fruit"
+],
+[
+"Pipoca",
+"Batata frita de pacote",
+"Chocolate",
+"Fruta fresca"
+]
+]
+},
+{
+"id": "rank-012",
+"aud": "b",
+"row": [
+0,
+"Rank these hobbies, from {A}'s favorite to least favorite.",
+"Ordene estes hobbies, do favorito ao menos favorito de {A}.",
+[
+"Cooking",
+"Gaming",
+"Gardening",
+"Drawing"
+],
+[
+"Cozinhar",
+"Jogar videogame",
+"Jardinagem",
+"Desenhar"
+]
+]
+},
+{
+"id": "rank-013",
+"aud": "b",
+"row": [
+0,
+"Rank these morning routines, from {A}'s favorite to least favorite.",
+"Ordene estas rotinas de manhã, da favorita à menos favorita de {A}.",
+[
+"Slow coffee and quiet",
+"A quick workout",
+"Music while getting ready",
+"Sleeping in as long as possible"
+],
+[
+"Café devagar e silêncio",
+"Um treino rápido",
+"Música enquanto me arrumo",
+"Dormir o máximo possível"
+]
+]
+},
+{
+"id": "rank-014",
+"aud": "b",
+"row": [
+0,
+"Rank these dinners, from {A}'s favorite to least favorite.",
+"Ordene estes jantares, do favorito ao menos favorito de {A}.",
+[
+"Pasta",
+"Tacos",
+"Sushi",
+"Burgers"
+],
+[
+"Macarrão",
+"Tacos",
+"Sushi",
+"Hambúrgueres"
+]
+]
+},
+{
+"id": "rank-015",
+"aud": "b",
+"row": [
+0,
+"Rank these things to do on a birthday, from {A}'s favorite to least favorite.",
+"Ordene estas formas de comemorar um aniversário, da favorita à menos favorita de {A}.",
+[
+"A big party",
+"A quiet dinner",
+"A surprise trip",
+"Cake and a movie at home"
+],
+[
+"Uma festa grande",
+"Um jantar tranquilo",
+"Uma viagem surpresa",
+"Bolo e filme em casa"
+]
+]
+},
+{
+"id": "rank-016",
+"aud": "b",
+"row": [
+0,
+"Rank these music moods, from {A}'s favorite to least favorite.",
+"Ordene estes climas musicais, do favorito ao menos favorito de {A}.",
+[
+"Upbeat pop",
+"Calm acoustic",
+"Classic rock",
+"Dance beats"
+],
+[
+"Pop animado",
+"Acústico calmo",
+"Rock clássico",
+"Música para dançar"
+]
+]
+},
+{
+"id": "rank-017",
+"aud": "b",
+"row": [
+0,
+"Rank these places to live, from {A}'s favorite to least favorite.",
+"Ordene estes lugares para morar, do favorito ao menos favorito de {A}.",
+[
+"A big city",
+"A small town",
+"By the beach",
+"In the mountains"
+],
+[
+"Uma cidade grande",
+"Uma cidade pequena",
+"Perto da praia",
+"Nas montanhas"
+]
+]
+},
+{
+"id": "rank-018",
+"aud": "b",
+"row": [
+0,
+"Rank these sports to watch, from {A}'s favorite to least favorite.",
+"Ordene estes esportes para assistir, do favorito ao menos favorito de {A}.",
+[
+"Soccer",
+"Basketball",
+"Tennis",
+"Swimming"
+],
+[
+"Futebol",
+"Basquete",
+"Tênis",
+"Natação"
+]
+]
+},
+{
+"id": "rank-019",
+"aud": "b",
+"row": [
+0,
+"Rank these drinks, from {A}'s favorite to least favorite.",
+"Ordene estas bebidas, da favorita à menos favorita de {A}.",
+[
+"Coffee",
+"Tea",
+"Hot chocolate",
+"Fresh juice"
+],
+[
+"Café",
+"Chá",
+"Chocolate quente",
+"Suco natural"
+]
+]
+},
+{
+"id": "rank-020",
+"aud": "b",
+"row": [
+0,
+"Rank these holiday traditions, from {A}'s favorite to least favorite.",
+"Ordene estas tradições de feriado, da favorita à menos favorita de {A}.",
+[
+"Family meals",
+"Decorating",
+"Giving gifts",
+"Time off to rest"
+],
+[
+"Refeições em família",
+"Decorar a casa",
+"Dar presentes",
+"Folga para descansar"
+]
+]
+},
+{
+"id": "rank-021",
+"aud": "b",
+"row": [
+0,
+"Rank these ways to get around, from {A}'s favorite to least favorite.",
+"Ordene estas formas de se locomover, da favorita à menos favorita de {A}.",
+[
+"Walking",
+"Biking",
+"Train",
+"Driving"
+],
+[
+"Caminhar",
+"Andar de bicicleta",
+"Trem",
+"Dirigir"
+]
+]
+},
+{
+"id": "rank-022",
+"aud": "b",
+"row": [
+0,
+"Rank these desserts, from {A}'s favorite to least favorite.",
+"Ordene estas sobremesas, da favorita à menos favorita de {A}.",
+[
+"Brownie",
+"Cheesecake",
+"Flan",
+"Apple pie"
+],
+[
+"Brownie",
+"Cheesecake",
+"Pudim",
+"Torta de maçã"
+]
+]
+},
+{
+"id": "rank-023",
+"aud": "b",
+"row": [
+0,
+"Rank these party roles, from {A}'s favorite to least favorite.",
+"Ordene estes papéis numa festa, do favorito ao menos favorito de {A}.",
+[
+"Playing DJ",
+"Cooking for everyone",
+"Telling stories",
+"Hosting games"
+],
+[
+"Ser o DJ",
+"Cozinhar para todos",
+"Contar histórias",
+"Comandar os jogos"
+]
+]
+},
+{
+"id": "rank-024",
+"aud": "b",
+"row": [
+0,
+"Rank these cozy things, from {A}'s favorite to least favorite.",
+"Ordene estas coisas aconchegantes, das favoritas às menos favoritas de {A}.",
+[
+"A warm blanket",
+"Candles",
+"Fuzzy socks",
+"Rain on the window"
+],
+[
+"Um cobertor quentinho",
+"Velas",
+"Meias macias",
+"Chuva na janela"
+]
+]
+},
+{
+"id": "rank-025",
+"aud": "b",
+"row": [
+0,
+"Rank these school subjects, from {A}'s favorite to least favorite.",
+"Ordene estas matérias da escola, da favorita à menos favorita de {A}.",
+[
+"Math",
+"History",
+"Art",
+"Science"
+],
+[
+"Matemática",
+"História",
+"Artes",
+"Ciências"
+]
+]
+},
+{
+"id": "rank-026",
+"aud": "b",
+"row": [
+0,
+"Rank these outdoor activities, from {A}'s favorite to least favorite.",
+"Ordene estas atividades ao ar livre, da favorita à menos favorita de {A}.",
+[
+"Picnic",
+"Camping",
+"Stargazing",
+"Swimming"
+],
+[
+"Piquenique",
+"Acampar",
+"Observar estrelas",
+"Nadar"
+]
+]
+},
+{
+"id": "rank-027",
+"aud": "b",
+"row": [
+0,
+"Rank these sandwiches, from {A}'s favorite to least favorite.",
+"Ordene estes sanduíches, do favorito ao menos favorito de {A}.",
+[
+"Grilled cheese",
+"Club sandwich",
+"Peanut butter and jelly",
+"Veggie wrap"
+],
+[
+"Queijo quente",
+"Sanduíche club",
+"Pasta de amendoim com geleia",
+"Wrap de legumes"
+]
+]
+},
+{
+"id": "rank-028",
+"aud": "b",
+"row": [
+0,
+"Rank these gifts to receive, from {A}'s favorite to least favorite.",
+"Ordene estes presentes para receber, do favorito ao menos favorito de {A}.",
+[
+"A handwritten note",
+"A fun experience",
+"A good book",
+"A tasty treat"
+],
+[
+"Um bilhete escrito à mão",
+"Uma experiência divertida",
+"Um bom livro",
+"Uma guloseima gostosa"
+]
+]
+},
+{
+"id": "rank-029",
+"aud": "b",
+"row": [
+0,
+"Rank these ways to relax, from {A}'s favorite to least favorite.",
+"Ordene estas formas de relaxar, da favorita à menos favorita de {A}.",
+[
+"A long bath",
+"A walk outside",
+"Listening to music",
+"Napping"
+],
+[
+"Um banho demorado",
+"Uma caminhada",
+"Ouvir música",
+"Tirar uma soneca"
+]
+]
+},
+{
+"id": "rank-030",
+"aud": "b",
+"row": [
+0,
+"Rank these fruits, from {A}'s favorite to least favorite.",
+"Ordene estas frutas, da favorita à menos favorita de {A}.",
+[
+"Mango",
+"Strawberry",
+"Apple",
+"Watermelon"
+],
+[
+"Manga",
+"Morango",
+"Maçã",
+"Melancia"
+]
+]
+},
+{
+"id": "rank-031",
+"aud": "b",
+"row": [
+0,
+"Rank these board or card games, from {A}'s favorite to least favorite.",
+"Ordene estes jogos de tabuleiro ou cartas, do favorito ao menos favorito de {A}.",
+[
+"Uno",
+"Chess",
+"Monopoly",
+"Charades"
+],
+[
+"Uno",
+"Xadrez",
+"Banco Imobiliário",
+"Mímica"
+]
+]
+},
+{
+"id": "rank-032",
+"aud": "b",
+"row": [
+0,
+"Rank these things to bring to a picnic, from {A}'s favorite to least favorite.",
+"Ordene estas coisas para levar a um piquenique, da favorita à menos favorita de {A}.",
+[
+"Sandwiches",
+"Fresh fruit",
+"Sweet treats",
+"A cold drink"
+],
+[
+"Sanduíches",
+"Frutas frescas",
+"Doces",
+"Uma bebida gelada"
+]
+]
+},
+{
+"id": "rank-033",
+"aud": "b",
+"row": [
+0,
+"Rank these times of day, from {A}'s favorite to least favorite.",
+"Ordene estes momentos do dia, do favorito ao menos favorito de {A}.",
+[
+"Early morning",
+"Afternoon",
+"Sunset",
+"Late night"
+],
+[
+"Início da manhã",
+"Tarde",
+"Pôr do sol",
+"Madrugada"
+]
+]
+},
+{
+"id": "rank-034",
+"aud": "b",
+"row": [
+0,
+"Rank these things to collect, from {A}'s favorite to least favorite.",
+"Ordene estas coisas para colecionar, das favoritas às menos favoritas de {A}.",
+[
+"Postcards",
+"Books",
+"Souvenirs from trips",
+"Plants"
+],
+[
+"Cartões-postais",
+"Livros",
+"Lembrancinhas de viagem",
+"Plantas"
+]
+]
+},
+{
+"id": "rank-035",
+"aud": "b",
+"row": [
+0,
+"Rank these Sunday plans, from {A}'s favorite to least favorite.",
+"Ordene estes planos de domingo, do favorito ao menos favorito de {A}.",
+[
+"Family lunch",
+"Long walk",
+"Cleaning and music",
+"Series marathon"
+],
+[
+"Almoço em família",
+"Longa caminhada",
+"Faxina com música",
+"Maratona de séries"
+]
+]
+},
+{
+"id": "rank-036",
+"aud": "b",
+"row": [
+0,
+"Rank these city sights, from {A}'s favorite to least favorite.",
+"Ordene estas atrações da cidade, da favorita à menos favorita de {A}.",
+[
+"A museum",
+"A park",
+"A street market",
+"A viewpoint"
+],
+[
+"Um museu",
+"Um parque",
+"Uma feira de rua",
+"Um mirante"
+]
+]
+},
+{
+"id": "rank-037",
+"aud": "b",
+"row": [
+0,
+"Rank these kitchen tasks, from {A}'s favorite to least favorite.",
+"Ordene estas tarefas da cozinha, da favorita à menos favorita de {A}.",
+[
+"Chopping",
+"Stirring the pot",
+"Baking",
+"Washing dishes"
+],
+[
+"Picar ingredientes",
+"Mexer a panela",
+"Assar",
+"Lavar a louça"
+]
+]
+},
+{
+"id": "rank-038",
+"aud": "b",
+"row": [
+0,
+"Rank these beach things, from {A}'s favorite to least favorite.",
+"Ordene estas coisas da praia, da favorita à menos favorita de {A}.",
+[
+"Swimming",
+"Building sandcastles",
+"Reading under an umbrella",
+"Beach volleyball"
+],
+[
+"Nadar",
+"Fazer castelos de areia",
+"Ler debaixo do guarda-sol",
+"Vôlei de praia"
+]
+]
+},
+{
+"id": "rank-039",
+"aud": "b",
+"row": [
+0,
+"Rank these chores, from {A}'s least annoying to most annoying.",
+"Ordene estas tarefas, da menos chata à mais chata para {A}.",
+[
+"Laundry",
+"Dishes",
+"Vacuuming",
+"Taking out the trash"
+],
+[
+"Lavar roupa",
+"Lavar louça",
+"Passar aspirador",
+"Levar o lixo para fora"
+]
+]
+},
+{
+"id": "rank-040",
+"aud": "b",
+"row": [
+0,
+"Rank these ways to start a trip, from {A}'s favorite to least favorite.",
+"Ordene estas formas de começar uma viagem, da favorita à menos favorita de {A}.",
+[
+"Packing early",
+"Packing last minute",
+"Planning every stop",
+"Winging it"
+],
+[
+"Fazer a mala cedo",
+"Fazer a mala na última hora",
+"Planejar cada parada",
+"Improvisar tudo"
+]
+]
+},
+{
+"id": "rank-041",
+"aud": "b",
+"row": [
+0,
+"Rank these phone habits, from {A}'s most likely to least likely.",
+"Ordene estes hábitos de celular, do mais provável ao menos provável para {A}.",
+[
+"Taking lots of photos",
+"Sending voice notes",
+"Scrolling before bed",
+"Forgetting it at home"
+],
+[
+"Tirar muitas fotos",
+"Mandar áudios",
+"Ficar rolando a tela antes de dormir",
+"Esquecer em casa"
+]
+]
+},
+{
+"id": "rank-042",
+"aud": "b",
+"row": [
+0,
+"Rank these cozy drinks, from {A}'s favorite to least favorite.",
+"Ordene estas bebidas quentinhas, da favorita à menos favorita de {A}.",
+[
+"Hot chocolate",
+"Chai latte",
+"Herbal tea",
+"Warm milk with honey"
+],
+[
+"Chocolate quente",
+"Chai latte",
+"Chá de ervas",
+"Leite morno com mel"
+]
+]
+},
+{
+"id": "rank-043",
+"aud": "b",
+"row": [
+0,
+"Rank these animals to see at a zoo, from {A}'s favorite to least favorite.",
+"Ordene estes animais para ver no zoológico, do favorito ao menos favorito de {A}.",
+[
+"Penguins",
+"Giraffes",
+"Monkeys",
+"Elephants"
+],
+[
+"Pinguins",
+"Girafas",
+"Macacos",
+"Elefantes"
+]
+]
+},
+{
+"id": "rank-044",
+"aud": "b",
+"row": [
+0,
+"Rank these fun ways to learn, from {A}'s favorite to least favorite.",
+"Ordene estas formas divertidas de aprender, da favorita à menos favorita de {A}.",
+[
+"A documentary",
+"A hands-on class",
+"A good podcast",
+"A museum visit"
+],
+[
+"Um documentário",
+"Uma aula prática",
+"Um bom podcast",
+"Uma visita a um museu"
+]
+]
+},
+{
+"id": "rank-045",
+"aud": "b",
+"row": [
+0,
+"Rank these ways to celebrate good news, from {A}'s favorite to least favorite.",
+"Ordene estas formas de comemorar uma boa notícia, da favorita à menos favorita de {A}.",
+[
+"A nice dinner out",
+"Calling everyone",
+"A little dance",
+"Treating myself"
+],
+[
+"Um jantar fora",
+"Ligar para todo mundo",
+"Uma dancinha",
+"Me dar um mimo"
+]
+]
+},
+{
+"id": "rank-046",
+"aud": "b",
+"row": [
+0,
+"Rank these small joys, from {A}'s favorite to least favorite.",
+"Ordene estas pequenas alegrias, da favorita à menos favorita de {A}.",
+[
+"Fresh bread",
+"Clean sheets",
+"A sunny window",
+"A favorite song"
+],
+[
+"Pão fresquinho",
+"Lençóis limpos",
+"Uma janela ensolarada",
+"Uma música favorita"
+]
+]
+},
+{
+"id": "rank-047",
+"aud": "b",
+"row": [
+0,
+"Rank these team roles, from {A}'s favorite to least favorite.",
+"Ordene estes papéis em equipe, do favorito ao menos favorito de {A}.",
+[
+"Making the plan",
+"Keeping time",
+"Cheering everyone on",
+"Fixing last-minute problems"
+],
+[
+"Fazer o plano",
+"Cuidar do tempo",
+"Torcer por todos",
+"Resolver problemas de última hora"
+]
+]
+},
+{
+"id": "rank-048",
+"aud": "b",
+"row": [
+0,
+"Rank these ways to spend an evening, from {A}'s favorite to least favorite.",
+"Ordene estas formas de passar uma noite, da favorita à menos favorita de {A}.",
+[
+"Cooking together",
+"Playing a game",
+"Going for a walk",
+"Watching a show"
+],
+[
+"Cozinhar juntos",
+"Jogar um jogo",
+"Dar uma volta",
+"Assistir a uma série"
+]
+]
+},
+{
+"id": "rank-049",
+"aud": "b",
+"row": [
+0,
+"Rank these soups, from {A}'s favorite to least favorite.",
+"Ordene estas sopas, da favorita à menos favorita de {A}.",
+[
+"Tomato",
+"Chicken noodle",
+"Pumpkin",
+"Vegetable"
+],
+[
+"Tomate",
+"Canja com macarrão",
+"Abóbora",
+"Legumes"
+]
+]
+},
+{
+"id": "rank-050",
+"aud": "b",
+"row": [
+0,
+"Rank these colors, from {A}'s favorite to least favorite.",
+"Ordene estas cores, da favorita à menos favorita de {A}.",
+[
+"Blue",
+"Green",
+"Yellow",
+"Purple"
+],
+[
+"Azul",
+"Verde",
+"Amarelo",
+"Roxo"
+]
+]
+},
+{
+"id": "rank-051",
+"aud": "b",
+"row": [
+0,
+"Rank these reading picks, from {A}'s favorite to least favorite.",
+"Ordene estas leituras, da favorita à menos favorita de {A}.",
+[
+"A mystery novel",
+"A comic book",
+"A cookbook",
+"A travel guide"
+],
+[
+"Um romance de mistério",
+"Uma história em quadrinhos",
+"Um livro de receitas",
+"Um guia de viagem"
+]
+]
+},
+{
+"id": "rank-052",
+"aud": "b",
+"row": [
+0,
+"Rank these dream jobs for a day, from {A}'s favorite to least favorite.",
+"Ordene estes empregos dos sonhos por um dia, do favorito ao menos favorito de {A}.",
+[
+"Chef",
+"Astronaut",
+"Park ranger",
+"Movie director"
+],
+[
+"Chef de cozinha",
+"Astronauta",
+"Guarda florestal",
+"Diretor de cinema"
+]
+]
+},
+{
+"id": "rank-053",
+"aud": "b",
+"row": [
+0,
+"Rank these small adventures, from {A}'s favorite to least favorite.",
+"Ordene estas pequenas aventuras, da favorita à menos favorita de {A}.",
+[
+"Trying a new restaurant",
+"Taking a different route home",
+"Visiting a new town",
+"Learning a new word in another language"
+],
+[
+"Experimentar um restaurante novo",
+"Voltar por um caminho diferente",
+"Visitar uma cidade nova",
+"Aprender uma palavra nova em outro idioma"
+]
+]
+},
+{
+"id": "rank-054",
+"aud": "b",
+"row": [
+0,
+"Rank these lazy-day foods, from {A}'s favorite to least favorite.",
+"Ordene estas comidas de dia preguiçoso, da favorita à menos favorita de {A}.",
+[
+"Leftover pizza",
+"Instant noodles",
+"Toast with cheese",
+"A big bowl of cereal"
+],
+[
+"Pizza de ontem",
+"Macarrão instantâneo",
+"Torrada com queijo",
+"Uma tigela grande de cereal"
+]
+]
+}
+]
+}

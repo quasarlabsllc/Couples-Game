@@ -111,6 +111,11 @@ input[type=range]{padding:0;height:34px;border:0;background:transparent}
 .choices{display:grid;gap:10px;margin-top:14px}
 .choice{background:#ffffff1f;color:#fff;text-align:left;font-weight:700;white-space:normal;border:2px solid transparent;padding:14px 16px}
 .choice:active{background:#ffffff33}
+.choice.sel{border-color:#fff;background:#ffffff40}
+ol.rank{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px}
+ol.rank li{display:flex;align-items:center;gap:8px;background:#ffffff1f;border-radius:12px;padding:6px 8px;min-height:44px}
+ol.rank li b{width:22px;text-align:center}
+ol.rank button{min-width:40px;min-height:40px}
 .or{text-align:center;opacity:.8;font-size:13px;margin:12px 0 8px}
 .waiting{display:flex;align-items:center;gap:10px;margin-top:16px;background:#00000033;padding:12px;border-radius:16px;font-size:14px}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--ok);animation:pulse 1.2s infinite}
@@ -289,15 +294,24 @@ const GAMES = {
             desc: { en: 'Point at who fits best.', pt: 'Aponte quem combina mais.' } },
   who:    { type: 'whosaid', icon: '🕵️', color: '#3dd6c6', players: [4, 8], name: { en: 'Who Said It?', pt: 'Quem Disse?' },
             desc: { en: 'Everyone writes. Match each answer to its author.', pt: 'Todos escrevem. Descubra quem escreveu cada resposta.' } },
+  rank:   { type: 'rank', icon: '🏅', color: '#9b7bff', players: [2, 4], minutes: [8, 15], name: { en: 'Rank Me', pt: 'Me Ranqueie' },
+            desc: { en: 'One ranks four choices in secret. The others guess the order.', pt: 'Um ordena quatro opções em segredo. Os outros adivinham a ordem.' } },
+  draft:  { type: 'draft', icon: '🌙', color: '#c28bff', players: [2, 2], minutes: [10, 25], name: { en: 'Date Night Draft', pt: 'Rascunho do Encontro' },
+            desc: { en: 'Take turns drafting the plan for a date night, together or from afar.', pt: 'Revezem para montar o plano de um encontro, juntos ou à distância.' } },
+};
+// Variations of one title. Risk It is Guess the Answer for exactly two players, with a confidence bet.
+const VARIANTS = {
+  risk: { of: 'guess', icon: '🎲', color: '#ff7a45', players: [2, 2], contexts: ['couple', 'friends'], name: { en: 'Risk It', pt: 'Arrisca' },
+          desc: { en: 'Guess the Answer with a bet: how sure are you? Right earns, wrong costs.', pt: 'Adivinhe a Resposta com aposta: quão certo você está? Acertou ganha, errou perde.' } },
 };
 // Prompts per game. Two-player Guess rounds are adjusted to complete pairs by the server.
 // [normal, long]. Normal aims for about 5-10 minutes for a couple; "long" for about 10-20.
-const ROUNDS = { wyr: [15, 20], mlt: [15, 20], nhie: [15, 20], truths: [15, 15], deep: [10, 15], meld: [10, 20], guess: [15, 30], ttl: [10, 15], spill: [15, 25], funny: [15, 30], who: [10, 20] };
+const ROUNDS = { wyr: [15, 20], mlt: [15, 20], nhie: [15, 20], truths: [15, 15], deep: [10, 15], meld: [10, 20], guess: [15, 30], ttl: [10, 15], spill: [15, 25], funny: [15, 30], who: [10, 20], rank: [8, 12], draft: [6, 10] };
 for (const [id, n] of Object.entries(ROUNDS)) if (GAMES[id]) GAMES[id].rounds = n;
 // what shows on each side of the app, in order
 const SHELVES = {
-  couple: ['truths', 'meld', 'deep', 'guess', 'ttl', 'wyr', 'mlt', 'nhie', 'spill'],
-  friends: ['funny', 'mlt', 'who', 'nhie', 'wyr', 'spill', 'meld', 'ttl', 'guess'],
+  couple: ['truths', 'meld', 'deep', 'guess', 'risk', 'rank', 'draft', 'ttl', 'wyr', 'mlt', 'nhie', 'spill'],
+  friends: ['funny', 'mlt', 'who', 'nhie', 'wyr', 'spill', 'meld', 'ttl', 'guess', 'risk', 'rank'],
 };
 // One definition per title: which contexts can play it, how many players, and which heat levels exist.
 // The server, lobby, library and recommendations all read these, so they cannot disagree.
@@ -308,9 +322,11 @@ for (const [id, g] of Object.entries(GAMES)) {
   g.max = g.players ? g.players[1] : MAX_ROOM;
   g.heats = [0, 1, 2].filter((h) => h >= (g.minHeat || 0));
 }
+// These two titles have Sweet content only, so they show a "Sweet only" tag instead of a heat setting that would do nothing.
+GAMES.rank.heats = [0]; GAMES.draft.heats = [0];
 // Can this title start with this audience and roster? Couples needs exactly two players with a verified partner link.
 function eligibility(id, { audience, count, linked }) {
-  const g = GAMES[id];
+  const g = GAMES[id] || (VARIANTS[id] && { ...VARIANTS[id], min: VARIANTS[id].players[0], max: VARIANTS[id].players[1] });
   if (!g) return { ok: false, code: 'unknown', message: 'Unknown game' };
   const ctx = audience === 'friends' ? 'friends' : 'couple';
   if (!g.contexts.includes(ctx)) return { ok: false, code: 'audience', message: `${g.name.en} is not available for ${ctx === 'friends' ? 'friends' : 'couples'}` };
@@ -327,7 +343,7 @@ function eligibility(id, { audience, count, linked }) {
 // Heat-locked titles are left out so a suggestion can never ask the group to turn the heat up.
 function recommend(ctx, { heat = 0, recent = [], limit = 3 } = {}) {
   const order = SHELVES[ctx.audience === 'friends' ? 'friends' : 'couple'];
-  const ok = order.filter((id) => eligibility(id, ctx).ok && (GAMES[id].minHeat || 0) <= heat);
+  const ok = order.filter((id) => eligibility(id, ctx).ok && ((GAMES[id] || VARIANTS[id]).minHeat || 0) <= heat);
   const age = (id) => { const i = recent.indexOf(id); return i < 0 ? Infinity : i; };
   const ranked = ok.map((id, k) => ({ id, k })).sort((a, b) => age(b.id) - age(a.id) || a.k - b.k).map((x) => x.id);
   const fresh = ranked.filter((id) => id !== recent[0]);
@@ -1843,6 +1859,2208 @@ const EXTRA = {
 ]
 }
 ;
+const RANK = {
+"rank": [
+{
+"id": "rank-001",
+"aud": "b",
+"row": [
+0,
+"Rank these weekend plans, from {A}'s favorite to least favorite.",
+"Ordene estes planos de fim de semana, do favorito ao menos favorito de {A}.",
+[
+"A lazy day at home",
+"A day trip somewhere new",
+"Brunch with friends",
+"A long hike outside"
+],
+[
+"Um dia preguiçoso em casa",
+"Um passeio de um dia num lugar novo",
+"Brunch com amigos",
+"Uma trilha longa ao ar livre"
+]
+]
+},
+{
+"id": "rank-002",
+"aud": "b",
+"row": [
+0,
+"Rank these pizza toppings, from {A}'s favorite to least favorite.",
+"Ordene estes recheios de pizza, do favorito ao menos favorito de {A}.",
+[
+"Extra cheese",
+"Pepperoni",
+"Mushrooms",
+"Pineapple"
+],
+[
+"Queijo extra",
+"Calabresa",
+"Cogumelos",
+"Abacaxi"
+]
+]
+},
+{
+"id": "rank-003",
+"aud": "b",
+"row": [
+0,
+"Rank these seasons, from {A}'s favorite to least favorite.",
+"Ordene estas estações, da favorita à menos favorita de {A}.",
+[
+"Spring",
+"Summer",
+"Autumn",
+"Winter"
+],
+[
+"Primavera",
+"Verão",
+"Outono",
+"Inverno"
+]
+]
+},
+{
+"id": "rank-004",
+"aud": "b",
+"row": [
+0,
+"Rank these movie nights, from {A}'s favorite to least favorite.",
+"Ordene estas noites de cinema, da favorita à menos favorita de {A}.",
+[
+"A comedy",
+"A thriller",
+"A cozy animated film",
+"An old classic"
+],
+[
+"Uma comédia",
+"Um suspense",
+"Uma animação aconchegante",
+"Um clássico antigo"
+]
+]
+},
+{
+"id": "rank-005",
+"aud": "b",
+"row": [
+0,
+"Rank these breakfasts, from {A}'s favorite to least favorite.",
+"Ordene estes cafés da manhã, do favorito ao menos favorito de {A}.",
+[
+"Pancakes",
+"Eggs and toast",
+"Cereal",
+"Fresh fruit and yogurt"
+],
+[
+"Panquecas",
+"Ovos e torrada",
+"Cereal",
+"Frutas frescas com iogurte"
+]
+]
+},
+{
+"id": "rank-006",
+"aud": "b",
+"row": [
+0,
+"Rank these superpowers, from {A}'s favorite to least favorite.",
+"Ordene estes superpoderes, do favorito ao menos favorito de {A}.",
+[
+"Flying",
+"Invisibility",
+"Reading minds",
+"Pausing time"
+],
+[
+"Voar",
+"Invisibilidade",
+"Ler mentes",
+"Pausar o tempo"
+]
+]
+},
+{
+"id": "rank-007",
+"aud": "b",
+"row": [
+0,
+"Rank these pets, from {A}'s favorite to least favorite.",
+"Ordene estes bichinhos, do favorito ao menos favorito de {A}.",
+[
+"A dog",
+"A cat",
+"A rabbit",
+"A parrot"
+],
+[
+"Um cachorro",
+"Um gato",
+"Um coelho",
+"Um papagaio"
+]
+]
+},
+{
+"id": "rank-008",
+"aud": "b",
+"row": [
+0,
+"Rank these ice cream flavors, from {A}'s favorite to least favorite.",
+"Ordene estes sabores de sorvete, do favorito ao menos favorito de {A}.",
+[
+"Chocolate",
+"Vanilla",
+"Strawberry",
+"Mint chip"
+],
+[
+"Chocolate",
+"Baunilha",
+"Morango",
+"Menta com chocolate"
+]
+]
+},
+{
+"id": "rank-009",
+"aud": "b",
+"row": [
+0,
+"Rank these ways to spend a rainy day, from {A}'s favorite to least favorite.",
+"Ordene estas formas de passar um dia de chuva, da favorita à menos favorita de {A}.",
+[
+"Board games",
+"A book and tea",
+"A movie marathon",
+"Baking something"
+],
+[
+"Jogos de tabuleiro",
+"Um livro e chá",
+"Maratona de filmes",
+"Assar alguma coisa"
+]
+]
+},
+{
+"id": "rank-010",
+"aud": "b",
+"row": [
+0,
+"Rank these vacations, from {A}'s favorite to least favorite.",
+"Ordene estas férias, das favoritas às menos favoritas de {A}.",
+[
+"Beach resort",
+"Mountain cabin",
+"Big city adventure",
+"Road trip"
+],
+[
+"Resort na praia",
+"Cabana na montanha",
+"Aventura na cidade grande",
+"Viagem de carro"
+]
+]
+},
+{
+"id": "rank-011",
+"aud": "b",
+"row": [
+0,
+"Rank these snacks, from {A}'s favorite to least favorite.",
+"Ordene estes petiscos, do favorito ao menos favorito de {A}.",
+[
+"Popcorn",
+"Chips",
+"Chocolate",
+"Fresh fruit"
+],
+[
+"Pipoca",
+"Batata frita de pacote",
+"Chocolate",
+"Fruta fresca"
+]
+]
+},
+{
+"id": "rank-012",
+"aud": "b",
+"row": [
+0,
+"Rank these hobbies, from {A}'s favorite to least favorite.",
+"Ordene estes hobbies, do favorito ao menos favorito de {A}.",
+[
+"Cooking",
+"Gaming",
+"Gardening",
+"Drawing"
+],
+[
+"Cozinhar",
+"Jogar videogame",
+"Jardinagem",
+"Desenhar"
+]
+]
+},
+{
+"id": "rank-013",
+"aud": "b",
+"row": [
+0,
+"Rank these morning routines, from {A}'s favorite to least favorite.",
+"Ordene estas rotinas de manhã, da favorita à menos favorita de {A}.",
+[
+"Slow coffee and quiet",
+"A quick workout",
+"Music while getting ready",
+"Sleeping in as long as possible"
+],
+[
+"Café devagar e silêncio",
+"Um treino rápido",
+"Música enquanto me arrumo",
+"Dormir o máximo possível"
+]
+]
+},
+{
+"id": "rank-014",
+"aud": "b",
+"row": [
+0,
+"Rank these dinners, from {A}'s favorite to least favorite.",
+"Ordene estes jantares, do favorito ao menos favorito de {A}.",
+[
+"Pasta",
+"Tacos",
+"Sushi",
+"Burgers"
+],
+[
+"Macarrão",
+"Tacos",
+"Sushi",
+"Hambúrgueres"
+]
+]
+},
+{
+"id": "rank-015",
+"aud": "b",
+"row": [
+0,
+"Rank these things to do on a birthday, from {A}'s favorite to least favorite.",
+"Ordene estas formas de comemorar um aniversário, da favorita à menos favorita de {A}.",
+[
+"A big party",
+"A quiet dinner",
+"A surprise trip",
+"Cake and a movie at home"
+],
+[
+"Uma festa grande",
+"Um jantar tranquilo",
+"Uma viagem surpresa",
+"Bolo e filme em casa"
+]
+]
+},
+{
+"id": "rank-016",
+"aud": "b",
+"row": [
+0,
+"Rank these music moods, from {A}'s favorite to least favorite.",
+"Ordene estes climas musicais, do favorito ao menos favorito de {A}.",
+[
+"Upbeat pop",
+"Calm acoustic",
+"Classic rock",
+"Dance beats"
+],
+[
+"Pop animado",
+"Acústico calmo",
+"Rock clássico",
+"Música para dançar"
+]
+]
+},
+{
+"id": "rank-017",
+"aud": "b",
+"row": [
+0,
+"Rank these places to live, from {A}'s favorite to least favorite.",
+"Ordene estes lugares para morar, do favorito ao menos favorito de {A}.",
+[
+"A big city",
+"A small town",
+"By the beach",
+"In the mountains"
+],
+[
+"Uma cidade grande",
+"Uma cidade pequena",
+"Perto da praia",
+"Nas montanhas"
+]
+]
+},
+{
+"id": "rank-018",
+"aud": "b",
+"row": [
+0,
+"Rank these sports to watch, from {A}'s favorite to least favorite.",
+"Ordene estes esportes para assistir, do favorito ao menos favorito de {A}.",
+[
+"Soccer",
+"Basketball",
+"Tennis",
+"Swimming"
+],
+[
+"Futebol",
+"Basquete",
+"Tênis",
+"Natação"
+]
+]
+},
+{
+"id": "rank-019",
+"aud": "b",
+"row": [
+0,
+"Rank these drinks, from {A}'s favorite to least favorite.",
+"Ordene estas bebidas, da favorita à menos favorita de {A}.",
+[
+"Coffee",
+"Tea",
+"Hot chocolate",
+"Fresh juice"
+],
+[
+"Café",
+"Chá",
+"Chocolate quente",
+"Suco natural"
+]
+]
+},
+{
+"id": "rank-020",
+"aud": "b",
+"row": [
+0,
+"Rank these holiday traditions, from {A}'s favorite to least favorite.",
+"Ordene estas tradições de feriado, da favorita à menos favorita de {A}.",
+[
+"Family meals",
+"Decorating",
+"Giving gifts",
+"Time off to rest"
+],
+[
+"Refeições em família",
+"Decorar a casa",
+"Dar presentes",
+"Folga para descansar"
+]
+]
+},
+{
+"id": "rank-021",
+"aud": "b",
+"row": [
+0,
+"Rank these ways to get around, from {A}'s favorite to least favorite.",
+"Ordene estas formas de se locomover, da favorita à menos favorita de {A}.",
+[
+"Walking",
+"Biking",
+"Train",
+"Driving"
+],
+[
+"Caminhar",
+"Andar de bicicleta",
+"Trem",
+"Dirigir"
+]
+]
+},
+{
+"id": "rank-022",
+"aud": "b",
+"row": [
+0,
+"Rank these desserts, from {A}'s favorite to least favorite.",
+"Ordene estas sobremesas, da favorita à menos favorita de {A}.",
+[
+"Brownie",
+"Cheesecake",
+"Flan",
+"Apple pie"
+],
+[
+"Brownie",
+"Cheesecake",
+"Pudim",
+"Torta de maçã"
+]
+]
+},
+{
+"id": "rank-023",
+"aud": "b",
+"row": [
+0,
+"Rank these party roles, from {A}'s favorite to least favorite.",
+"Ordene estes papéis numa festa, do favorito ao menos favorito de {A}.",
+[
+"Playing DJ",
+"Cooking for everyone",
+"Telling stories",
+"Hosting games"
+],
+[
+"Ser o DJ",
+"Cozinhar para todos",
+"Contar histórias",
+"Comandar os jogos"
+]
+]
+},
+{
+"id": "rank-024",
+"aud": "b",
+"row": [
+0,
+"Rank these cozy things, from {A}'s favorite to least favorite.",
+"Ordene estas coisas aconchegantes, das favoritas às menos favoritas de {A}.",
+[
+"A warm blanket",
+"Candles",
+"Fuzzy socks",
+"Rain on the window"
+],
+[
+"Um cobertor quentinho",
+"Velas",
+"Meias macias",
+"Chuva na janela"
+]
+]
+},
+{
+"id": "rank-025",
+"aud": "b",
+"row": [
+0,
+"Rank these school subjects, from {A}'s favorite to least favorite.",
+"Ordene estas matérias da escola, da favorita à menos favorita de {A}.",
+[
+"Math",
+"History",
+"Art",
+"Science"
+],
+[
+"Matemática",
+"História",
+"Artes",
+"Ciências"
+]
+]
+},
+{
+"id": "rank-026",
+"aud": "b",
+"row": [
+0,
+"Rank these outdoor activities, from {A}'s favorite to least favorite.",
+"Ordene estas atividades ao ar livre, da favorita à menos favorita de {A}.",
+[
+"Picnic",
+"Camping",
+"Stargazing",
+"Swimming"
+],
+[
+"Piquenique",
+"Acampar",
+"Observar estrelas",
+"Nadar"
+]
+]
+},
+{
+"id": "rank-027",
+"aud": "b",
+"row": [
+0,
+"Rank these sandwiches, from {A}'s favorite to least favorite.",
+"Ordene estes sanduíches, do favorito ao menos favorito de {A}.",
+[
+"Grilled cheese",
+"Club sandwich",
+"Peanut butter and jelly",
+"Veggie wrap"
+],
+[
+"Queijo quente",
+"Sanduíche club",
+"Pasta de amendoim com geleia",
+"Wrap de legumes"
+]
+]
+},
+{
+"id": "rank-028",
+"aud": "b",
+"row": [
+0,
+"Rank these gifts to receive, from {A}'s favorite to least favorite.",
+"Ordene estes presentes para receber, do favorito ao menos favorito de {A}.",
+[
+"A handwritten note",
+"A fun experience",
+"A good book",
+"A tasty treat"
+],
+[
+"Um bilhete escrito à mão",
+"Uma experiência divertida",
+"Um bom livro",
+"Uma guloseima gostosa"
+]
+]
+},
+{
+"id": "rank-029",
+"aud": "b",
+"row": [
+0,
+"Rank these ways to relax, from {A}'s favorite to least favorite.",
+"Ordene estas formas de relaxar, da favorita à menos favorita de {A}.",
+[
+"A long bath",
+"A walk outside",
+"Listening to music",
+"Napping"
+],
+[
+"Um banho demorado",
+"Uma caminhada",
+"Ouvir música",
+"Tirar uma soneca"
+]
+]
+},
+{
+"id": "rank-030",
+"aud": "b",
+"row": [
+0,
+"Rank these fruits, from {A}'s favorite to least favorite.",
+"Ordene estas frutas, da favorita à menos favorita de {A}.",
+[
+"Mango",
+"Strawberry",
+"Apple",
+"Watermelon"
+],
+[
+"Manga",
+"Morango",
+"Maçã",
+"Melancia"
+]
+]
+},
+{
+"id": "rank-031",
+"aud": "b",
+"row": [
+0,
+"Rank these board or card games, from {A}'s favorite to least favorite.",
+"Ordene estes jogos de tabuleiro ou cartas, do favorito ao menos favorito de {A}.",
+[
+"Uno",
+"Chess",
+"Monopoly",
+"Charades"
+],
+[
+"Uno",
+"Xadrez",
+"Banco Imobiliário",
+"Mímica"
+]
+]
+},
+{
+"id": "rank-032",
+"aud": "b",
+"row": [
+0,
+"Rank these things to bring to a picnic, from {A}'s favorite to least favorite.",
+"Ordene estas coisas para levar a um piquenique, da favorita à menos favorita de {A}.",
+[
+"Sandwiches",
+"Fresh fruit",
+"Sweet treats",
+"A cold drink"
+],
+[
+"Sanduíches",
+"Frutas frescas",
+"Doces",
+"Uma bebida gelada"
+]
+]
+},
+{
+"id": "rank-033",
+"aud": "b",
+"row": [
+0,
+"Rank these times of day, from {A}'s favorite to least favorite.",
+"Ordene estes momentos do dia, do favorito ao menos favorito de {A}.",
+[
+"Early morning",
+"Afternoon",
+"Sunset",
+"Late night"
+],
+[
+"Início da manhã",
+"Tarde",
+"Pôr do sol",
+"Madrugada"
+]
+]
+},
+{
+"id": "rank-034",
+"aud": "b",
+"row": [
+0,
+"Rank these things to collect, from {A}'s favorite to least favorite.",
+"Ordene estas coisas para colecionar, das favoritas às menos favoritas de {A}.",
+[
+"Postcards",
+"Books",
+"Souvenirs from trips",
+"Plants"
+],
+[
+"Cartões-postais",
+"Livros",
+"Lembrancinhas de viagem",
+"Plantas"
+]
+]
+},
+{
+"id": "rank-035",
+"aud": "b",
+"row": [
+0,
+"Rank these Sunday plans, from {A}'s favorite to least favorite.",
+"Ordene estes planos de domingo, do favorito ao menos favorito de {A}.",
+[
+"Family lunch",
+"Long walk",
+"Cleaning and music",
+"Series marathon"
+],
+[
+"Almoço em família",
+"Longa caminhada",
+"Faxina com música",
+"Maratona de séries"
+]
+]
+},
+{
+"id": "rank-036",
+"aud": "b",
+"row": [
+0,
+"Rank these city sights, from {A}'s favorite to least favorite.",
+"Ordene estas atrações da cidade, da favorita à menos favorita de {A}.",
+[
+"A museum",
+"A park",
+"A street market",
+"A viewpoint"
+],
+[
+"Um museu",
+"Um parque",
+"Uma feira de rua",
+"Um mirante"
+]
+]
+},
+{
+"id": "rank-037",
+"aud": "b",
+"row": [
+0,
+"Rank these kitchen tasks, from {A}'s favorite to least favorite.",
+"Ordene estas tarefas da cozinha, da favorita à menos favorita de {A}.",
+[
+"Chopping",
+"Stirring the pot",
+"Baking",
+"Washing dishes"
+],
+[
+"Picar ingredientes",
+"Mexer a panela",
+"Assar",
+"Lavar a louça"
+]
+]
+},
+{
+"id": "rank-038",
+"aud": "b",
+"row": [
+0,
+"Rank these beach things, from {A}'s favorite to least favorite.",
+"Ordene estas coisas da praia, da favorita à menos favorita de {A}.",
+[
+"Swimming",
+"Building sandcastles",
+"Reading under an umbrella",
+"Beach volleyball"
+],
+[
+"Nadar",
+"Fazer castelos de areia",
+"Ler debaixo do guarda-sol",
+"Vôlei de praia"
+]
+]
+},
+{
+"id": "rank-039",
+"aud": "b",
+"row": [
+0,
+"Rank these chores, from {A}'s least annoying to most annoying.",
+"Ordene estas tarefas, da menos chata à mais chata para {A}.",
+[
+"Laundry",
+"Dishes",
+"Vacuuming",
+"Taking out the trash"
+],
+[
+"Lavar roupa",
+"Lavar louça",
+"Passar aspirador",
+"Levar o lixo para fora"
+]
+]
+},
+{
+"id": "rank-040",
+"aud": "b",
+"row": [
+0,
+"Rank these ways to start a trip, from {A}'s favorite to least favorite.",
+"Ordene estas formas de começar uma viagem, da favorita à menos favorita de {A}.",
+[
+"Packing early",
+"Packing last minute",
+"Planning every stop",
+"Winging it"
+],
+[
+"Fazer a mala cedo",
+"Fazer a mala na última hora",
+"Planejar cada parada",
+"Improvisar tudo"
+]
+]
+},
+{
+"id": "rank-041",
+"aud": "b",
+"row": [
+0,
+"Rank these phone habits, from {A}'s most likely to least likely.",
+"Ordene estes hábitos de celular, do mais provável ao menos provável para {A}.",
+[
+"Taking lots of photos",
+"Sending voice notes",
+"Scrolling before bed",
+"Forgetting it at home"
+],
+[
+"Tirar muitas fotos",
+"Mandar áudios",
+"Ficar rolando a tela antes de dormir",
+"Esquecer em casa"
+]
+]
+},
+{
+"id": "rank-042",
+"aud": "b",
+"row": [
+0,
+"Rank these cozy drinks, from {A}'s favorite to least favorite.",
+"Ordene estas bebidas quentinhas, da favorita à menos favorita de {A}.",
+[
+"Hot chocolate",
+"Chai latte",
+"Herbal tea",
+"Warm milk with honey"
+],
+[
+"Chocolate quente",
+"Chai latte",
+"Chá de ervas",
+"Leite morno com mel"
+]
+]
+},
+{
+"id": "rank-043",
+"aud": "b",
+"row": [
+0,
+"Rank these animals to see at a zoo, from {A}'s favorite to least favorite.",
+"Ordene estes animais para ver no zoológico, do favorito ao menos favorito de {A}.",
+[
+"Penguins",
+"Giraffes",
+"Monkeys",
+"Elephants"
+],
+[
+"Pinguins",
+"Girafas",
+"Macacos",
+"Elefantes"
+]
+]
+},
+{
+"id": "rank-044",
+"aud": "b",
+"row": [
+0,
+"Rank these fun ways to learn, from {A}'s favorite to least favorite.",
+"Ordene estas formas divertidas de aprender, da favorita à menos favorita de {A}.",
+[
+"A documentary",
+"A hands-on class",
+"A good podcast",
+"A museum visit"
+],
+[
+"Um documentário",
+"Uma aula prática",
+"Um bom podcast",
+"Uma visita a um museu"
+]
+]
+},
+{
+"id": "rank-045",
+"aud": "b",
+"row": [
+0,
+"Rank these ways to celebrate good news, from {A}'s favorite to least favorite.",
+"Ordene estas formas de comemorar uma boa notícia, da favorita à menos favorita de {A}.",
+[
+"A nice dinner out",
+"Calling everyone",
+"A little dance",
+"Treating myself"
+],
+[
+"Um jantar fora",
+"Ligar para todo mundo",
+"Uma dancinha",
+"Me dar um mimo"
+]
+]
+},
+{
+"id": "rank-046",
+"aud": "b",
+"row": [
+0,
+"Rank these small joys, from {A}'s favorite to least favorite.",
+"Ordene estas pequenas alegrias, da favorita à menos favorita de {A}.",
+[
+"Fresh bread",
+"Clean sheets",
+"A sunny window",
+"A favorite song"
+],
+[
+"Pão fresquinho",
+"Lençóis limpos",
+"Uma janela ensolarada",
+"Uma música favorita"
+]
+]
+},
+{
+"id": "rank-047",
+"aud": "b",
+"row": [
+0,
+"Rank these team roles, from {A}'s favorite to least favorite.",
+"Ordene estes papéis em equipe, do favorito ao menos favorito de {A}.",
+[
+"Making the plan",
+"Keeping time",
+"Cheering everyone on",
+"Fixing last-minute problems"
+],
+[
+"Fazer o plano",
+"Cuidar do tempo",
+"Torcer por todos",
+"Resolver problemas de última hora"
+]
+]
+},
+{
+"id": "rank-048",
+"aud": "b",
+"row": [
+0,
+"Rank these ways to spend an evening, from {A}'s favorite to least favorite.",
+"Ordene estas formas de passar uma noite, da favorita à menos favorita de {A}.",
+[
+"Cooking together",
+"Playing a game",
+"Going for a walk",
+"Watching a show"
+],
+[
+"Cozinhar juntos",
+"Jogar um jogo",
+"Dar uma volta",
+"Assistir a uma série"
+]
+]
+},
+{
+"id": "rank-049",
+"aud": "b",
+"row": [
+0,
+"Rank these soups, from {A}'s favorite to least favorite.",
+"Ordene estas sopas, da favorita à menos favorita de {A}.",
+[
+"Tomato",
+"Chicken noodle",
+"Pumpkin",
+"Vegetable"
+],
+[
+"Tomate",
+"Canja com macarrão",
+"Abóbora",
+"Legumes"
+]
+]
+},
+{
+"id": "rank-050",
+"aud": "b",
+"row": [
+0,
+"Rank these colors, from {A}'s favorite to least favorite.",
+"Ordene estas cores, da favorita à menos favorita de {A}.",
+[
+"Blue",
+"Green",
+"Yellow",
+"Purple"
+],
+[
+"Azul",
+"Verde",
+"Amarelo",
+"Roxo"
+]
+]
+},
+{
+"id": "rank-051",
+"aud": "b",
+"row": [
+0,
+"Rank these reading picks, from {A}'s favorite to least favorite.",
+"Ordene estas leituras, da favorita à menos favorita de {A}.",
+[
+"A mystery novel",
+"A comic book",
+"A cookbook",
+"A travel guide"
+],
+[
+"Um romance de mistério",
+"Uma história em quadrinhos",
+"Um livro de receitas",
+"Um guia de viagem"
+]
+]
+},
+{
+"id": "rank-052",
+"aud": "b",
+"row": [
+0,
+"Rank these dream jobs for a day, from {A}'s favorite to least favorite.",
+"Ordene estes empregos dos sonhos por um dia, do favorito ao menos favorito de {A}.",
+[
+"Chef",
+"Astronaut",
+"Park ranger",
+"Movie director"
+],
+[
+"Chef de cozinha",
+"Astronauta",
+"Guarda florestal",
+"Diretor de cinema"
+]
+]
+},
+{
+"id": "rank-053",
+"aud": "b",
+"row": [
+0,
+"Rank these small adventures, from {A}'s favorite to least favorite.",
+"Ordene estas pequenas aventuras, da favorita à menos favorita de {A}.",
+[
+"Trying a new restaurant",
+"Taking a different route home",
+"Visiting a new town",
+"Learning a new word in another language"
+],
+[
+"Experimentar um restaurante novo",
+"Voltar por um caminho diferente",
+"Visitar uma cidade nova",
+"Aprender uma palavra nova em outro idioma"
+]
+]
+},
+{
+"id": "rank-054",
+"aud": "b",
+"row": [
+0,
+"Rank these lazy-day foods, from {A}'s favorite to least favorite.",
+"Ordene estas comidas de dia preguiçoso, da favorita à menos favorita de {A}.",
+[
+"Leftover pizza",
+"Instant noodles",
+"Toast with cheese",
+"A big bowl of cereal"
+],
+[
+"Pizza de ontem",
+"Macarrão instantâneo",
+"Torrada com queijo",
+"Uma tigela grande de cereal"
+]
+]
+}
+]
+};
+const DRAFT = {
+"decisions": {
+"setting": {
+"en": "Setting",
+"pt": "Cenário",
+"together": [
+{
+"en": "Cozy living room with blankets",
+"pt": "Sala aconchegante com cobertores"
+},
+{
+"en": "Backyard or balcony under the sky",
+"pt": "Quintal ou varanda sob o céu"
+},
+{
+"en": "A quiet park bench or picnic spot",
+"pt": "Um banco tranquilo ou lugar de piquenique no parque"
+},
+{
+"en": "A rooftop or high viewpoint",
+"pt": "Um terraço ou mirante"
+},
+{
+"en": "A candlelit table at home",
+"pt": "Uma mesa à luz de velas em casa"
+},
+{
+"en": "A blanket fort in the bedroom",
+"pt": "Uma cabana de cobertores no quarto"
+},
+{
+"en": "The kitchen, aprons on",
+"pt": "A cozinha, de avental"
+},
+{
+"en": "A beach or lakeside spot",
+"pt": "Uma praia ou beira de lago"
+},
+{
+"en": "A small neighborhood café",
+"pt": "Um café pequeno do bairro"
+},
+{
+"en": "A garden or botanical park",
+"pt": "Um jardim ou parque botânico"
+},
+{
+"en": "A cozy corner bookshop",
+"pt": "Uma livraria aconchegante"
+},
+{
+"en": "Anywhere you can walk to together",
+"pt": "Qualquer lugar a pé juntos"
+}
+],
+"remote": [
+{
+"en": "Both on a video call, cameras on",
+"pt": "Os dois em chamada de vídeo, câmeras ligadas"
+},
+{
+"en": "Same playlist, separate sofas",
+"pt": "Mesma playlist, sofás separados"
+},
+{
+"en": "Each at your favorite window",
+"pt": "Cada um na sua janela favorita"
+},
+{
+"en": "A shared online game lobby",
+"pt": "Uma sala de jogo online compartilhada"
+},
+{
+"en": "Both in blanket forts on a call",
+"pt": "Os dois em cabanas de cobertores na chamada"
+},
+{
+"en": "Each at a candlelit table, call open",
+"pt": "Cada um numa mesa com velas, chamada aberta"
+},
+{
+"en": "Phone call while each takes a walk",
+"pt": "Ligação enquanto cada um caminha"
+},
+{
+"en": "A shared watch party room",
+"pt": "Uma sala de assistir junto"
+},
+{
+"en": "Voice notes back and forth all evening",
+"pt": "Áudios de um lado para o outro a noite toda"
+},
+{
+"en": "Each at your own balcony or yard",
+"pt": "Cada um na sua varanda ou quintal"
+},
+{
+"en": "Both in pajamas on a call",
+"pt": "Os dois de pijama na chamada"
+},
+{
+"en": "A shared document or board you both edit",
+"pt": "Um documento ou quadro que os dois editam"
+}
+]
+},
+"timing": {
+"en": "Timing",
+"pt": "Horário",
+"together": [
+{
+"en": "A slow Saturday afternoon",
+"pt": "Uma tarde de sábado sem pressa"
+},
+{
+"en": "Friday evening after work",
+"pt": "Sexta à noite depois do trabalho"
+},
+{
+"en": "Sunday morning",
+"pt": "Domingo de manhã"
+},
+{
+"en": "Sunset to late night",
+"pt": "Do pôr do sol até tarde"
+},
+{
+"en": "A weeknight, just two hours",
+"pt": "Uma noite de semana, só duas horas"
+},
+{
+"en": "Lunch break stretched out",
+"pt": "Um horário de almoço esticado"
+},
+{
+"en": "A whole day, no schedule",
+"pt": "Um dia inteiro, sem agenda"
+},
+{
+"en": "Early morning start",
+"pt": "Começar bem cedo"
+},
+{
+"en": "Golden hour",
+"pt": "A hora dourada"
+},
+{
+"en": "After dinner, no rush",
+"pt": "Depois do jantar, sem pressa"
+},
+{
+"en": "Saturday night",
+"pt": "Sábado à noite"
+},
+{
+"en": "Sunday afternoon",
+"pt": "Domingo à tarde"
+}
+],
+"remote": [
+{
+"en": "Friday evening, both free",
+"pt": "Sexta à noite, os dois livres"
+},
+{
+"en": "A slow Saturday afternoon",
+"pt": "Uma tarde de sábado sem pressa"
+},
+{
+"en": "Sunday morning call",
+"pt": "Chamada de domingo de manhã"
+},
+{
+"en": "Late evening after work",
+"pt": "Noite, depois do trabalho"
+},
+{
+"en": "A weeknight, just two hours",
+"pt": "Uma noite de semana, só duas horas"
+},
+{
+"en": "Lunch break stretched out",
+"pt": "Um horário de almoço esticado"
+},
+{
+"en": "A whole afternoon online",
+"pt": "Uma tarde inteira online"
+},
+{
+"en": "Early start, coffee on camera",
+"pt": "Começar cedo, café na câmera"
+},
+{
+"en": "Sunset in your own time zones",
+"pt": "Pôr do sol, cada um no seu fuso"
+},
+{
+"en": "After dinner, no rush",
+"pt": "Depois do jantar, sem pressa"
+},
+{
+"en": "Saturday night",
+"pt": "Sábado à noite"
+},
+{
+"en": "Sunday afternoon",
+"pt": "Domingo à tarde"
+}
+]
+},
+"food": {
+"en": "Food",
+"pt": "Comida",
+"together": [
+{
+"en": "Homemade pasta",
+"pt": "Macarrão caseiro"
+},
+{
+"en": "Tacos with all the toppings",
+"pt": "Tacos com todos os recheios"
+},
+{
+"en": "Takeout from a favorite place",
+"pt": "Delivery do lugar favorito"
+},
+{
+"en": "A big breakfast for dinner",
+"pt": "Café da manhã reforçado no jantar"
+},
+{
+"en": "Pizza from scratch",
+"pt": "Pizza feita do zero"
+},
+{
+"en": "A cheese and fruit board",
+"pt": "Uma tábua de queijos e frutas"
+},
+{
+"en": "Sushi rolls to build together",
+"pt": "Sushi para montar juntos"
+},
+{
+"en": "Soup and fresh bread",
+"pt": "Sopa e pão fresquinho"
+},
+{
+"en": "Burgers on the grill or pan",
+"pt": "Hambúrgueres na grelha ou frigideira"
+},
+{
+"en": "Dessert only, three kinds",
+"pt": "Só sobremesa, três tipos"
+},
+{
+"en": "Street-food snacks",
+"pt": "Petiscos de comida de rua"
+},
+{
+"en": "A new recipe neither has tried",
+"pt": "Uma receita nova que nenhum dos dois fez"
+}
+],
+"remote": [
+{
+"en": "Cook the same recipe on the call",
+"pt": "Cozinhar a mesma receita na chamada"
+},
+{
+"en": "Order each other's favorite meal",
+"pt": "Pedir a comida favorita um do outro"
+},
+{
+"en": "Each makes a breakfast-for-dinner",
+"pt": "Cada um faz café da manhã no jantar"
+},
+{
+"en": "Matching takeout, different cities",
+"pt": "Mesmo delivery, cidades diferentes"
+},
+{
+"en": "Bake the same dessert together",
+"pt": "Assar a mesma sobremesa juntos"
+},
+{
+"en": "Each builds a cheese and fruit board",
+"pt": "Cada um monta uma tábua de queijos e frutas"
+},
+{
+"en": "Homemade pizza race",
+"pt": "Corrida de pizza caseira"
+},
+{
+"en": "Hot chocolate and snacks",
+"pt": "Chocolate quente e petiscos"
+},
+{
+"en": "A snack swap: show and taste",
+"pt": "Troca de petiscos: mostrar e provar"
+},
+{
+"en": "Same cocktail or mocktail recipe",
+"pt": "Mesma receita de drinque ou bebida sem álcool"
+},
+{
+"en": "Pasta night, same sauce",
+"pt": "Noite de macarrão, mesmo molho"
+},
+{
+"en": "Surprise each other with a dish",
+"pt": "Surpreender um ao outro com um prato"
+}
+]
+},
+"activity": {
+"en": "Activity",
+"pt": "Atividade",
+"together": [
+{
+"en": "A long walk and talk",
+"pt": "Uma caminhada longa conversando"
+},
+{
+"en": "Board or card games",
+"pt": "Jogos de tabuleiro ou cartas"
+},
+{
+"en": "Cook something together",
+"pt": "Cozinhar algo juntos"
+},
+{
+"en": "A puzzle or building set",
+"pt": "Um quebra-cabeça ou kit de montar"
+},
+{
+"en": "Stargazing",
+"pt": "Observar as estrelas"
+},
+{
+"en": "A mini photo walk",
+"pt": "Um mini passeio fotográfico"
+},
+{
+"en": "Dance in the living room",
+"pt": "Dançar na sala"
+},
+{
+"en": "Paint or draw each other",
+"pt": "Pintar ou desenhar um ao outro"
+},
+{
+"en": "A themed movie night",
+"pt": "Uma noite de cinema temática"
+},
+{
+"en": "Write a bucket list for the year",
+"pt": "Escrever uma lista de desejos do ano"
+},
+{
+"en": "A friendly mini tournament",
+"pt": "Um mini torneio amistoso"
+},
+{
+"en": "Plant something together",
+"pt": "Plantar algo juntos"
+}
+],
+"remote": [
+{
+"en": "A co-op video game",
+"pt": "Um videogame cooperativo"
+},
+{
+"en": "An online board or card game",
+"pt": "Um jogo de tabuleiro ou cartas online"
+},
+{
+"en": "A synced movie or show",
+"pt": "Um filme ou série sincronizado"
+},
+{
+"en": "Trivia or quiz night",
+"pt": "Noite de perguntas e respostas"
+},
+{
+"en": "Draw each other from the screen",
+"pt": "Desenhar um ao outro pela tela"
+},
+{
+"en": "Plan a future trip together",
+"pt": "Planejar uma viagem futura juntos"
+},
+{
+"en": "Write a bucket list for the year",
+"pt": "Escrever uma lista de desejos do ano"
+},
+{
+"en": "Virtual museum or city tour",
+"pt": "Tour virtual por um museu ou cidade"
+},
+{
+"en": "Teach each other something new",
+"pt": "Ensinar algo novo um ao outro"
+},
+{
+"en": "Play 20 questions",
+"pt": "Jogar 20 perguntas"
+},
+{
+"en": "A shared photo album walk-through",
+"pt": "Rever um álbum de fotos juntos"
+},
+{
+"en": "Karaoke over the call",
+"pt": "Karaokê pela chamada"
+}
+]
+},
+"soundtrack": {
+"en": "Soundtrack",
+"pt": "Trilha sonora",
+"together": [
+{
+"en": "Our shared playlist",
+"pt": "Nossa playlist compartilhada"
+},
+{
+"en": "Soft acoustic covers",
+"pt": "Covers acústicos suaves"
+},
+{
+"en": "Old favorites from our early days",
+"pt": "Músicas antigas do começo da gente"
+},
+{
+"en": "Movie soundtracks",
+"pt": "Trilhas de filmes"
+},
+{
+"en": "Instrumental jazz",
+"pt": "Jazz instrumental"
+},
+{
+"en": "Whatever the radio plays",
+"pt": "O que tocar no rádio"
+},
+{
+"en": "Dance hits",
+"pt": "Sucessos para dançar"
+},
+{
+"en": "Lo-fi beats",
+"pt": "Batidas lo-fi"
+},
+{
+"en": "Songs from each other's childhood",
+"pt": "Músicas da infância de cada um"
+},
+{
+"en": "Songs from our favorite trip",
+"pt": "Músicas da nossa viagem favorita"
+},
+{
+"en": "Nature sounds and quiet",
+"pt": "Sons da natureza e silêncio"
+},
+{
+"en": "A playlist we build as we go",
+"pt": "Uma playlist que montamos durante a noite"
+}
+],
+"remote": [
+{
+"en": "A shared live playlist",
+"pt": "Uma playlist compartilhada ao vivo"
+},
+{
+"en": "Same song, same second, press play",
+"pt": "Mesma música, mesmo segundo, apertar play"
+},
+{
+"en": "Take turns picking songs",
+"pt": "Escolher músicas em turnos"
+},
+{
+"en": "Soft acoustic covers",
+"pt": "Covers acústicos suaves"
+},
+{
+"en": "Songs from each other's childhood",
+"pt": "Músicas da infância de cada um"
+},
+{
+"en": "Movie soundtracks",
+"pt": "Trilhas de filmes"
+},
+{
+"en": "Lo-fi beats",
+"pt": "Batidas lo-fi"
+},
+{
+"en": "Old favorites from our early days",
+"pt": "Músicas antigas do começo da gente"
+},
+{
+"en": "Instrumental jazz",
+"pt": "Jazz instrumental"
+},
+{
+"en": "Each picks three songs for the other",
+"pt": "Cada um escolhe três músicas para o outro"
+},
+{
+"en": "Dance hits",
+"pt": "Sucessos para dançar"
+},
+{
+"en": "Silence and just talking",
+"pt": "Silêncio e só conversar"
+}
+]
+},
+"surprise": {
+"en": "Small surprise",
+"pt": "Pequena surpresa",
+"together": [
+{
+"en": "A handwritten note under the plate",
+"pt": "Um bilhete à mão embaixo do prato"
+},
+{
+"en": "One flower or a tiny plant",
+"pt": "Uma flor ou uma plantinha"
+},
+{
+"en": "A favorite snack hidden away",
+"pt": "Um petisco favorito escondido"
+},
+{
+"en": "A photo printed from a memory",
+"pt": "Uma foto impressa de uma lembrança"
+},
+{
+"en": "A small playlist made just for tonight",
+"pt": "Uma playlist feita só para hoje"
+},
+{
+"en": "A tiny gift from a dollar store",
+"pt": "Um mimo pequeno de loja barata"
+},
+{
+"en": "A sweet message on the mirror",
+"pt": "Uma mensagem carinhosa no espelho"
+},
+{
+"en": "A coupon for a future favor",
+"pt": "Um vale para um favor futuro"
+},
+{
+"en": "A drawing or doodle",
+"pt": "Um desenho ou rabisco"
+},
+{
+"en": "A candle with a scent you love",
+"pt": "Uma vela com um cheiro que você ama"
+},
+{
+"en": "A mini scavenger hunt",
+"pt": "Uma mini caça ao tesouro"
+},
+{
+"en": "A song dedicated to you, played live",
+"pt": "Uma música dedicada a você, ao vivo"
+}
+],
+"remote": [
+{
+"en": "A voice note sent mid-evening",
+"pt": "Um áudio enviado no meio da noite"
+},
+{
+"en": "A package or card arriving later",
+"pt": "Um pacote ou cartão chegando depois"
+},
+{
+"en": "A favorite snack delivered",
+"pt": "Um petisco favorito entregue em casa"
+},
+{
+"en": "A slideshow of our best photos",
+"pt": "Uma apresentação com nossas melhores fotos"
+},
+{
+"en": "A short video message",
+"pt": "Uma mensagem em vídeo curta"
+},
+{
+"en": "A song dedicated to you",
+"pt": "Uma música dedicada a você"
+},
+{
+"en": "A handwritten note photographed",
+"pt": "Um bilhete à mão fotografado"
+},
+{
+"en": "A digital coupon for a future favor",
+"pt": "Um vale digital para um favor futuro"
+},
+{
+"en": "A drawing or doodle",
+"pt": "Um desenho ou rabisco"
+},
+{
+"en": "A playlist made just for tonight",
+"pt": "Uma playlist feita só para hoje"
+},
+{
+"en": "A poem or short story",
+"pt": "Um poema ou conto curto"
+},
+{
+"en": "A mini quiz about us",
+"pt": "Um mini quiz sobre nós"
+}
+]
+},
+"budget": {
+"en": "Budget",
+"pt": "Orçamento",
+"together": [
+{
+"en": "Free: everything from home",
+"pt": "De graça: tudo o que temos em casa"
+},
+{
+"en": "Under twenty: small treats only",
+"pt": "Até vinte: só pequenos mimos"
+},
+{
+"en": "A normal night out budget",
+"pt": "Orçamento de um passeio normal"
+},
+{
+"en": "One splurge, the rest free",
+"pt": "Um luxo, o resto de graça"
+},
+{
+"en": "Split evenly, no stress",
+"pt": "Dividir igualmente, sem estresse"
+},
+{
+"en": "Each brings one thing",
+"pt": "Cada um traz uma coisa"
+},
+{
+"en": "Whoever's turn pays",
+"pt": "Paga quem estiver na vez"
+},
+{
+"en": "A set amount in an envelope",
+"pt": "Um valor fixo num envelope"
+},
+{
+"en": "Thrift and DIY only",
+"pt": "Só garimpo e faça-você-mesmo"
+},
+{
+"en": "Use a gift card or coupon",
+"pt": "Usar um vale-presente ou cupom"
+},
+{
+"en": "Pay with saved-up points",
+"pt": "Pagar com pontos acumulados"
+},
+{
+"en": "Pick the budget by coin flip",
+"pt": "Escolher o orçamento no cara ou coroa"
+}
+],
+"remote": [
+{
+"en": "Free: everything we already have",
+"pt": "De graça: tudo o que já temos"
+},
+{
+"en": "Under twenty each",
+"pt": "Até vinte para cada um"
+},
+{
+"en": "Split a delivery order",
+"pt": "Dividir um pedido de delivery"
+},
+{
+"en": "One small splurge each",
+"pt": "Um pequeno luxo para cada um"
+},
+{
+"en": "Each covers their own food",
+"pt": "Cada um paga a própria comida"
+},
+{
+"en": "A set amount in an envelope",
+"pt": "Um valor fixo num envelope"
+},
+{
+"en": "Whoever's turn pays",
+"pt": "Paga quem estiver na vez"
+},
+{
+"en": "Use a gift card or coupon",
+"pt": "Usar um vale-presente ou cupom"
+},
+{
+"en": "DIY only, no spending",
+"pt": "Só faça-você-mesmo, sem gastar"
+},
+{
+"en": "Pay with saved-up points",
+"pt": "Pagar com pontos acumulados"
+},
+{
+"en": "Send each other a small treat",
+"pt": "Mandar um mimo pequeno um ao outro"
+},
+{
+"en": "Pick the budget by coin flip",
+"pt": "Escolher o orçamento no cara ou coroa"
+}
+]
+},
+"backup": {
+"en": "Backup plan",
+"pt": "Plano B",
+"together": [
+{
+"en": "Movie night on the couch",
+"pt": "Noite de filme no sofá"
+},
+{
+"en": "Order in and play a game",
+"pt": "Pedir comida e jogar"
+},
+{
+"en": "Move everything indoors",
+"pt": "Levar tudo para dentro de casa"
+},
+{
+"en": "Take a long walk instead",
+"pt": "Dar uma longa caminhada"
+},
+{
+"en": "Cook something simple",
+"pt": "Cozinhar algo simples"
+},
+{
+"en": "Cozy blanket fort",
+"pt": "Cabana de cobertores"
+},
+{
+"en": "Reschedule for tomorrow",
+"pt": "Remarcar para amanhã"
+},
+{
+"en": "Breakfast for dinner",
+"pt": "Café da manhã no jantar"
+},
+{
+"en": "Bake cookies",
+"pt": "Assar biscoitos"
+},
+{
+"en": "Look through old photos",
+"pt": "Ver fotos antigas"
+},
+{
+"en": "A quiet evening of reading side by side",
+"pt": "Uma noite de leitura lado a lado"
+},
+{
+"en": "Dance in the kitchen",
+"pt": "Dançar na cozinha"
+}
+],
+"remote": [
+{
+"en": "Call back in an hour",
+"pt": "Ligar de volta em uma hora"
+},
+{
+"en": "Switch to a voice call only",
+"pt": "Passar para só ligação de voz"
+},
+{
+"en": "Watch a show in sync",
+"pt": "Assistir a uma série em sincronia"
+},
+{
+"en": "Play a simple word game",
+"pt": "Jogar um jogo de palavras simples"
+},
+{
+"en": "Send voice notes instead",
+"pt": "Mandar áudios no lugar"
+},
+{
+"en": "Reschedule for tomorrow",
+"pt": "Remarcar para amanhã"
+},
+{
+"en": "Read the same chapter aloud",
+"pt": "Ler o mesmo capítulo em voz alta"
+},
+{
+"en": "Just talk about the day",
+"pt": "Só conversar sobre o dia"
+},
+{
+"en": "Watch the sunset on camera",
+"pt": "Ver o pôr do sol na câmera"
+},
+{
+"en": "Share old photos",
+"pt": "Compartilhar fotos antigas"
+},
+{
+"en": "Play 20 questions",
+"pt": "Jogar 20 perguntas"
+},
+{
+"en": "Listen to an album together",
+"pt": "Ouvir um álbum juntos"
+}
+]
+},
+"ending": {
+"en": "Ending",
+"pt": "Final",
+"together": [
+{
+"en": "Slow dance in the kitchen",
+"pt": "Dança lenta na cozinha"
+},
+{
+"en": "Stargaze for ten minutes",
+"pt": "Observar as estrelas por dez minutos"
+},
+{
+"en": "Share one thing you loved tonight",
+"pt": "Contar uma coisa que amou hoje"
+},
+{
+"en": "A long hug and no phones",
+"pt": "Um abraço longo, sem celular"
+},
+{
+"en": "Dessert and a favorite show",
+"pt": "Sobremesa e uma série favorita"
+},
+{
+"en": "A short walk around the block",
+"pt": "Uma volta curta no quarteirão"
+},
+{
+"en": "Write each other a line",
+"pt": "Escrever uma frase um para o outro"
+},
+{
+"en": "Tidy up together to music",
+"pt": "Arrumar tudo juntos ao som de música"
+},
+{
+"en": "A toast with tea or juice",
+"pt": "Um brinde com chá ou suco"
+},
+{
+"en": "Plan the next date before bed",
+"pt": "Planejar o próximo encontro antes de dormir"
+},
+{
+"en": "Take a photo together",
+"pt": "Tirar uma foto juntos"
+},
+{
+"en": "Sit quietly, hands held",
+"pt": "Ficar em silêncio de mãos dadas"
+}
+],
+"remote": [
+{
+"en": "Say one thing you loved tonight",
+"pt": "Dizer uma coisa que amou hoje"
+},
+{
+"en": "A goodnight voice note",
+"pt": "Um áudio de boa noite"
+},
+{
+"en": "Fall asleep with the call open",
+"pt": "Dormir com a chamada aberta"
+},
+{
+"en": "Plan the next date before hanging up",
+"pt": "Planejar o próximo encontro antes de desligar"
+},
+{
+"en": "Blow a kiss to the camera",
+"pt": "Mandar um beijo para a câmera"
+},
+{
+"en": "Write each other a line",
+"pt": "Escrever uma frase um para o outro"
+},
+{
+"en": "Screenshot the call as a memory",
+"pt": "Tirar um print da chamada como lembrança"
+},
+{
+"en": "Send a goodnight playlist",
+"pt": "Mandar uma playlist de boa noite"
+},
+{
+"en": "A toast with tea or juice",
+"pt": "Um brinde com chá ou suco"
+},
+{
+"en": "Share tomorrow's first plan",
+"pt": "Contar o primeiro plano de amanhã"
+},
+{
+"en": "Count down and hang up together",
+"pt": "Contar até três e desligar juntos"
+},
+{
+"en": "Sit quietly, still connected",
+"pt": "Ficar em silêncio, ainda conectados"
+}
+]
+},
+"keepsake": {
+"en": "Keepsake to make",
+"pt": "Lembrança para guardar",
+"together": [
+{
+"en": "A photo of us, printed",
+"pt": "Uma foto nossa, impressa"
+},
+{
+"en": "A ticket or receipt in a jar",
+"pt": "Um ingresso ou recibo num pote"
+},
+{
+"en": "A pressed flower or leaf",
+"pt": "Uma flor ou folha prensada"
+},
+{
+"en": "A short note to open next year",
+"pt": "Um bilhete para abrir no ano que vem"
+},
+{
+"en": "A drawing of the night",
+"pt": "Um desenho da noite"
+},
+{
+"en": "A song added to our playlist",
+"pt": "Uma música nova na nossa playlist"
+},
+{
+"en": "A small candle we only light on dates",
+"pt": "Uma velinha que só acendemos em encontros"
+},
+{
+"en": "A recipe card from tonight",
+"pt": "Um cartão com a receita de hoje"
+},
+{
+"en": "A shared journal entry",
+"pt": "Uma página no diário a dois"
+},
+{
+"en": "A voice recording of a laugh",
+"pt": "Uma gravação de uma risada"
+},
+{
+"en": "A doodle on the fridge",
+"pt": "Um rabisco na geladeira"
+},
+{
+"en": "A tiny object from the evening",
+"pt": "Um objetinho da noite"
+}
+],
+"remote": [
+{
+"en": "A shared photo album entry",
+"pt": "Uma entrada num álbum de fotos compartilhado"
+},
+{
+"en": "A screenshot of the call",
+"pt": "Um print da chamada"
+},
+{
+"en": "A song added to our playlist",
+"pt": "Uma música nova na nossa playlist"
+},
+{
+"en": "A short note to open next year",
+"pt": "Um bilhete para abrir no ano que vem"
+},
+{
+"en": "A shared journal entry",
+"pt": "Uma página no diário a dois"
+},
+{
+"en": "A voice recording of a laugh",
+"pt": "Uma gravação de uma risada"
+},
+{
+"en": "A recipe card from tonight",
+"pt": "Um cartão com a receita de hoje"
+},
+{
+"en": "A drawing of the night",
+"pt": "Um desenho da noite"
+},
+{
+"en": "A shared memory list",
+"pt": "Uma lista de lembranças compartilhada"
+},
+{
+"en": "A short video clip",
+"pt": "Um vídeo curto"
+},
+{
+"en": "A one-line summary of the night",
+"pt": "Um resumo de uma linha da noite"
+},
+{
+"en": "A bookmark of a favorite moment",
+"pt": "Um marcador de um momento favorito"
+}
+]
+}
+},
+"standard": [
+"setting",
+"food",
+"activity",
+"soundtrack",
+"surprise",
+"ending"
+],
+"extended": [
+"setting",
+"timing",
+"food",
+"activity",
+"soundtrack",
+"surprise",
+"budget",
+"backup",
+"ending",
+"keepsake"
+]
+};
 function build(mode, p) {
   const r = p.row;
   const card = { id: p.id, aud: p.aud, heat: mode === 'deep' ? 0 : r[0] | 0, en: {}, pt: {} };
@@ -1862,7 +4080,10 @@ function build(mode, p) {
 }
 const DECKS = {};
 // wyr-w7 duplicates wyr-b1. Keep the original row for historical references.
-for (const mode of Object.keys(GAMES)) DECKS[mode] = [...PROMPTS[mode], ...EXTRA[mode]].map(p => build(mode,p));
+for (const mode of Object.keys(GAMES)) DECKS[mode] = [...(PROMPTS[mode] || []), ...(EXTRA[mode] || []), ...(RANK[mode] || [])].map(p => build(mode,p));
+// Date Night Draft: one card per decision. The option lists live in draft-data.json (at least 12 per decision per setting).
+DECKS.draft = Object.entries(DRAFT.decisions).map(([k, d]) => ({ id: 'draft-' + k, aud: 'c', heat: 0, naughty: false, en: { text: d.en }, pt: { text: d.pt } }));
+const DRAFT_ORDER = { false: DRAFT.standard.map((k) => 'draft-' + k), true: DRAFT.extended.map((k) => 'draft-' + k) };
 const TYPES = Object.fromEntries(Object.entries(GAMES).map(([k, g]) => [k, g.type]));
 const LABELS = {
   en: { yes: 'Yes', no: 'No', have: 'I have 🙋', never: 'Never 😇', willAnswer: 'Will answer', willSkip: 'Will pass', skipped: 'Passed', lieMark: '🤥 The lie' },
@@ -2023,12 +4244,13 @@ function setFrame(s, uid, id) {
   if (!s.owned.includes(id)) buy(s, id);
   s.frames[uid] = id;
 }
-function keep(s, by, q, lines) {
+function keep(s, by, q, lines, key) {
   const clean = (lines || []).slice(0, 8).map((l) => ({ name: String(l.name || '').slice(0, 40), text: String(l.text || '').trim().slice(0, 280) })).filter((l) => l.text);
   const qq = String(q || '').trim().slice(0, 200);
   if (!qq || !clean.length) throw err(400, 'Nothing to keep');
+  if (key && s.keeps.some((k) => k.key === key)) return; // one Keepsake per session, however many retries
   if (s.keeps.some((k) => k.q === qq && JSON.stringify(k.lines) === JSON.stringify(clean))) return;
-  s.keeps.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), by, q: qq, lines: clean });
+  s.keeps.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), by, q: qq, lines: clean, ...(key ? { key } : {}) });
   if (s.keeps.length > 300) s.keeps.pop();
 }
 function unkeep(s, id) { s.keeps = s.keeps.filter((k) => k.id !== id); }
@@ -2053,6 +4275,7 @@ return { fresh, norm, today, view, answerDaily, markSeen, credit, buy, place, se
 const MODE_IDS = Object.keys(DECKS);
 const CARD_INDEX = {};
 for (const m of MODE_IDS) for (const c of DECKS[m]) CARD_INDEX[c.id] = { ...c, mode: m, type: TYPES[m] };
+const pvRandInt=(n)=>Math.floor(Math.random()*n);
 class HttpError extends Error { constructor(s,m){super(m);this.status=s;} }
 const fail=(s,m)=>{throw new HttpError(s,m);};
 function cleanText(s){return typeof s==='string'?s.trim().slice(0,280):'';}
@@ -2079,11 +4302,20 @@ function newState(p1, p2) {
 
 /* ---------- game logic ---------- */
 // The live library and the offline preview share the same shelves and examples.
+// Library examples for Date Night Draft: three options from a real decision, for each setting.
+function draftSamples() {
+  return ['together', 'remote'].map((setting) => {
+    const o = DRAFT.decisions.food[setting].slice(0, 3);
+    const title = (l) => `${DRAFT.decisions.food[l]} · ${setting === 'together' ? (l === 'pt' ? 'Juntos' : 'Together') : (l === 'pt' ? 'À distância' : 'Remote')}`;
+    return { aud: 'c', en: { text: title('en'), options: o.map((x) => x.en) }, pt: { text: title('pt'), options: o.map((x) => x.pt) } };
+  });
+}
 function libraryGames() {
   return MODE_IDS.map(id => {
     const g = GAMES[id], samples = {};
     for (const h of [0, 1, 2]) {
-      const pool = DECKS[id].filter(c => (c.lvl ? c.lvl - 1 : c.heat) === h);
+      const hh = GAMES[id].heats.includes(h) ? h : 0;
+      const pool = DECKS[id].filter(c => (c.lvl ? c.lvl - 1 : c.heat) === hh);
       // Include an example for each supported audience before filling the second slot.
       const selected = new Set();
       for (const [shelf, aud] of [['couple', 'c'], ['friends', 'f']]) {
@@ -2095,15 +4327,15 @@ function libraryGames() {
         if (selected.size >= 2) break;
         if (card.aud === 'b' || SHELVES[card.aud === 'c' ? 'couple' : 'friends'].includes(id)) selected.add(card);
       }
-      samples[h] = [...selected].map(({ en, pt, aud }) => ({ en, pt, aud }));
+      samples[h] = id === 'draft' ? draftSamples() : [...selected].map(({ en, pt, aud }) => ({ en, pt, aud }));
     }
     return { id, icon: g.icon, color: g.color, tags: g.tags, players: g.players || [2, MAX_PLAYERS],
       name: g.name, desc: g.desc, rounds: g.rounds, count: DECKS[id].filter(c => c.id !== 'wyr-w7').length, spicy: DECKS[id].filter(c => c.heat === 2).length,
-      sips: SIPS_GAMES.includes(id), minHeat: g.minHeat || 0, samples };
+      sips: SIPS_GAMES.includes(id), minHeat: g.minHeat || 0, heats: g.heats, minutes: g.minutes || null, samples };
   });
 }
 
-const isGuessType = (type) => type === 'write_guess' || type === 'pick_guess' || type === 'spotlight' || type === 'whosaid' || type === 'hotseat' || type === 'ttl' || type === 'meld' || type === 'funny';
+const isGuessType = (type) => type === 'rank' || type === 'write_guess' || type === 'pick_guess' || type === 'spotlight' || type === 'whosaid' || type === 'hotseat' || type === 'ttl' || type === 'meld' || type === 'funny';
 // Who Said It: answers are shown in a shuffled order that is the same for everyone and changes every prompt
 const sha=(x)=>{let h=5381;for(const c of x)h=((h*33)^c.charCodeAt(0))>>>0;return String(h).padStart(12,'0');};
 const anonOrder = (state, room) => idsOf(room).slice().sort((a, b) => sha(`${state.played}|${a}`).localeCompare(sha(`${state.played}|${b}`)));
@@ -2111,7 +4343,7 @@ const anonOrder = (state, room) => idsOf(room).slice().sort((a, b) => sha(`${sta
 function neededIds(state, room) {
   const ids = idsOf(room);
   const card = state.card && CARD_INDEX[state.card.id];
-  if (card && (card.type === 'spotlight' || card.type === 'hotseat' || card.type === 'ttl' || card.type === 'meld')) return state.phase === 'guess' ? ids.filter((id) => id !== state.spot) : [state.spot];
+  if (card && (card.type === 'spotlight' || card.type === 'rank' || card.type === 'draft' || card.type === 'hotseat' || card.type === 'ttl' || card.type === 'meld')) return state.phase === 'guess' ? ids.filter((id) => id !== state.spot) : [state.spot];
   return state.phase === 'guess' ? ids : activeIds(state, room);
 }
 // who still has to answer this round (in Never Have I Ever, players with no fingers left sit out)
@@ -2179,8 +4411,19 @@ function parseSubmission(card, body, uid, ids, state, room) {
   }
   const optionCount = card.en.options ? card.en.options.length : 0;
   const validPick = Number.isInteger(body.i) && body.i >= 0 && body.i < optionCount;
+  if (type === 'rank') {
+    const n = card.en.options.length;
+    const o = body.order;
+    if (!Array.isArray(o) || o.length !== n || new Set(o).size !== n || !o.every((x) => Number.isInteger(x) && x >= 0 && x < n)) fail(400, 'Put all four in order');
+    return { order: o.slice() };
+  }
   if (type === 'pick' || type === 'pick_guess' || type === 'spotlight') {
     if (!validPick) fail(400, 'Pick one option');
+    // Risk It: the guesser also bets how sure they are. The bet is hidden until the reveal.
+    if (type === 'spotlight' && state.variant === 'risk' && state.phase === 'guess') {
+      if (![1, 2, 3].includes(body.c)) fail(400, 'Choose how sure you are: 1, 2 or 3');
+      return { i: body.i, c: body.c };
+    }
     return { i: body.i };
   }
   if (type === 'pick_write') {
@@ -2205,6 +4448,34 @@ function parseSubmission(card, body, uid, ids, state, room) {
   fail(400, 'Unknown card type');
 }
 
+// Date Night Draft: the drafter picks one of three options, asks for a fresh three, or passes. A redraw or a pass never pays.
+const draftKey = (card) => card.id.replace(/^draft-/, '');
+const draftOptionIds = (key, setting) => DRAFT.decisions[key][setting].map((_, i) => `${setting}.${key}.${i}`);
+function draftLabel(id, lang) {
+  const [setting, key, i] = String(id).split('.');
+  const o = DRAFT.decisions[key] && DRAFT.decisions[key][setting] && DRAFT.decisions[key][setting][Number(i)];
+  return o ? (o[lang] || o.en) : null;
+}
+function dealDraft(state, card, fresh) {
+  const pool = draftOptionIds(draftKey(card), state.variant).filter((id) => fresh.includes(id));
+  const out = [];
+  while (out.length < 3 && pool.length) out.push(pool.splice(pvRandInt(pool.length), 1)[0]);
+  return out;
+}
+function submitDraft(state, room, uid, body, card) {
+  const d = state.draft;
+  if (body.redraw === true) {
+    const unseen = draftOptionIds(draftKey(card), state.variant).filter((id) => !d.seen.includes(id));
+    if (unseen.length < 3) fail(409, 'That was every option. Pick one or pass.');
+    d.offer = dealDraft(state, card, unseen); d.seen.push(...d.offer); d.redraws += 1;
+    return;
+  }
+  if (body.pass === true) state.answers[uid] = { skip: true };
+  else if (d.offer.includes(body.opt)) state.answers[uid] = { opt: body.opt };
+  else fail(400, 'Pick one of the three options');
+  finishRound(state, room);
+}
+
 function submit(state, room, uid, body) {
   if (state.phase !== 'answer' && state.phase !== 'guess') fail(409, 'Nothing to answer right now');
   const ids = idsOf(room);
@@ -2213,6 +4484,7 @@ function submit(state, room, uid, body) {
   const bucket = state.phase === 'answer' ? state.answers : state.guesses;
   if (bucket[uid]) fail(409, 'You already answered');
   const card = CARD_INDEX[state.card.id];
+  if (card.type === 'draft') return submitDraft(state, room, uid, body, card);
   bucket[uid] = parseSubmission(card, body, uid, ids, state, room);
   if (!need.every((id) => bucket[id])) return;
   // Spill or Sip: no betting. The hot seat answers or skips and the round ends.
@@ -2223,12 +4495,13 @@ function submit(state, room, uid, body) {
   finishRound(state, room);
 }
 
-const COOP = ['pick', 'mlt', 'write', 'pick_write', 'nhie']; // games where you score together, so no winner
+const COOP = ['pick', 'mlt', 'write', 'pick_write', 'nhie', 'draft']; // games where you score together, so no winner
 const configuredLimit = (state) => { const r = state.mode && GAMES[state.mode] && GAMES[state.mode].rounds; return r ? r[state.extended ? 1 : 0] : null; };
 
 // Keep the payout schedule stable if room options change during play.
+// Round limits that must give every player the same number of turns: two-player Guess (16), three-player Rank Me (9).
 const pairedGuessLimit = (mode, count, limit) =>
-  mode === 'guess' && count === 2 && limit === 15 ? 16 : limit;
+  mode === 'guess' && count === 2 && limit === 15 ? 16 : mode === 'rank' && count === 3 && limit === 8 ? 9 : limit;
 
 function roundLimit(state) {
   if (!state.mode) return null;
@@ -2243,7 +4516,7 @@ function roundLimit(state) {
 // A mode with identical round limits (Pick & Tell) never pays double for changing heat.
 function roundSparks(state) {
   if (!['reveal', 'over'].includes(state.phase)) return 0;
-  if (state.mode === 'spill' && state.answers[state.spot]?.skip) return 0;
+  if ((state.mode === 'spill' || state.mode === 'draft') && state.answers[state.spot]?.skip) return 0;
   const limit = roundLimit(state), n = state.played;
   if (!limit || n < 1 || n > limit) return 0;
   const [standard, extended] = GAMES[state.mode].rounds;
@@ -2295,12 +4568,35 @@ function finishRound(state, room) {
       if (!g) continue;
       points[uid] = order.reduce((n, owner, k) => n + (owner !== uid && g.map[k] === owner ? 1 : 0), 0);
     }
-  } else if (card.type === 'spotlight') {
+  } else if (card.type === 'rank') {
+    // The spotlight player's order is the answer. Guessers earn 1 per correct position, plus 2 for a perfect order.
     const actual = state.answers[state.spot];
     if (actual) points[state.spot] = 1;
     for (const uid of ids) {
-      if (uid === state.spot) continue;
-      if (state.guesses[uid] && actual && state.guesses[uid].i === actual.i) points[uid] = 2;
+      const g = state.guesses[uid];
+      if (uid === state.spot || !g || !actual) continue;
+      const hits = actual.order.filter((o, k) => g.order[k] === o).length;
+      points[uid] = hits + (hits === actual.order.length ? 2 : 0);
+    }
+  } else if (card.type === 'draft') {
+    const a = state.answers[state.spot];
+    state.plan = state.plan || {};
+    state.plan[card.id] = { by: state.spot, opt: (a && a.opt) || null };
+  } else if (card.type === 'spotlight') {
+    const actual = state.answers[state.spot];
+    if (state.variant === 'risk') {
+      // Risk It: the guesser's confidence (1, 2 or 3) is won on a match and lost on a miss. Totals may go below zero.
+      for (const uid of ids) {
+        const g = state.guesses[uid];
+        if (uid === state.spot || !g || !actual) continue;
+        points[uid] = (g.i === actual.i ? 1 : -1) * (g.c || 1);
+      }
+    } else {
+      if (actual) points[state.spot] = 1;
+      for (const uid of ids) {
+        if (uid === state.spot) continue;
+        if (state.guesses[uid] && actual && state.guesses[uid].i === actual.i) points[uid] = 2;
+      }
     }
   } else if (card.type === 'pick' || card.type === 'mlt') {
     // together games: a star for each player whose pick matches someone else's
@@ -2355,6 +4651,7 @@ const allowed = (c, state) => c.id !== 'wyr-w7' && c.heat <= (state.heat || 0) &
 // Build one server-side order. Only cards actually shown enter the replay history.
 function planCards(state) {
   const mode = state.mode, limit = roundLimit(state);
+  if (mode === 'draft') return DRAFT_ORDER[state.extended ? 'true' : 'false'].slice(state.played, limit);
   const prior = state.played ? state.history.slice(-state.played).map(r => r.cardId) : [];
   const recent = new Map((state.used[mode] || []).map((id, i) => [id === 'wyr-w7' ? 'wyr-b1' : id, i]));
   const pool = DECKS[mode].filter(c => allowed(c, state) && !prior.includes(c.id) && !(c.id === 'wyr-b1' && prior.includes('wyr-w7')));
@@ -2408,6 +4705,11 @@ function drawCard(state, room) {
   state.answers = {};
   state.guesses = {};
   state.played += 1;
+  state.draft = null;
+  if (CARD_INDEX[id].type === 'draft') {
+    const offer = dealDraft(state, CARD_INDEX[id], draftOptionIds(draftKey(CARD_INDEX[id]), state.variant));
+    state.draft = { offer, seen: offer.slice(), redraws: 0 };
+  }
 }
 
 function resetToLobby(state) {
@@ -2417,7 +4719,12 @@ function resetToLobby(state) {
 
 function startMode(state, room, body) {
   if (body.mode === null) return resetToLobby(state);
-  if (!MODE_IDS.includes(body.mode)) fail(400, 'Unknown game');
+  if (!MODE_IDS.includes(body.mode) && !VARIANTS[body.mode]) fail(400, 'Unknown game');
+  // Risk It is Guess the Answer with a bet; it starts the same way but freezes variant = 'risk'.
+  let mode = body.mode, variant = body.variant || null;
+  if (VARIANTS[mode]) { variant = mode; mode = VARIANTS[mode].of; }
+  if (mode === 'draft' && !['remote', 'together'].includes(variant)) fail(400, 'Choose Remote or Together');
+  if (mode !== 'draft' && !VARIANTS[body.mode]) variant = null;
   const ids = idsOf(room);
   const el = eligibility(body.mode, { audience: state.audience, count: ids.length, linked: room.linkVerified === true });
   if (!el.ok) fail(409, el.message);
@@ -2425,19 +4732,21 @@ function startMode(state, room, body) {
   // Starting a game never raises the heat. A hotter level needs everyone to agree first (setHeat / voteHeat).
   if ([0, 1, 2].includes(body.heat) && body.heat > (state.heat || 0)) fail(409, 'Turning up the heat needs everyone to agree first');
   if ([0, 1, 2].includes(body.heat)) state.heat = body.heat;
-  if (GAMES[body.mode].minHeat && (state.heat || 0) < GAMES[body.mode].minHeat) fail(409, 'This game needs a hotter level. Everyone has to agree to raise the heat first.');
+  if (GAMES[mode].minHeat && (state.heat || 0) < GAMES[mode].minHeat) fail(409, 'This game needs a hotter level. Everyone has to agree to raise the heat first.');
   state.heatVote = null;
   state.recent = [body.mode, ...(state.recent || []).filter((x) => x !== body.mode)].slice(0, 6);
-  state.mode = body.mode;
+  state.mode = mode;
+  state.variant = variant;
+  state.plan = {}; state.planLines = null; state.keepAgree = []; state.keepSaved = false; state.draft = null;
   state.sessionLimit = pairedGuessLimit(state.mode, ids.length, configuredLimit(state));
   // Everything that decides rewards is frozen here. A replay starts a new session with a new id.
-  state.session = { id: ('s'+Math.random().toString(36).slice(2)), mode: state.mode, audience: state.audience, roster: ids.slice(), length: state.sessionLimit, extended: !!state.extended, variant: body.variant || null, linked: room.linkVerified === true, startedAt: Date.now() };
+  state.session = { id: ('s'+Math.random().toString(36).slice(2)), mode: state.mode, audience: state.audience, roster: ids.slice(), length: state.sessionLimit, extended: !!state.extended, variant, linked: room.linkVerified === true, startedAt: Date.now() };
   state.played = 0;
   state.queue = planCards(state);
   state.winner = null;
   state.ended = null;
   state.scores = Object.fromEntries(ids.map((id) => [id, 0]));
-  state.fingers = body.mode === 'nhie' ? Object.fromEntries(ids.map((id) => [id, FINGERS])) : {};
+  state.fingers = mode === 'nhie' ? Object.fromEntries(ids.map((id) => [id, FINGERS])) : {};
   drawCard(state, room);
 }
 
@@ -2470,7 +4779,7 @@ function pickSurprise(state, room) {
   const ctx = { audience: state.audience, count: ids.length, linked: room.linkVerified === true };
   const all = recommend(ctx, { heat: state.heat || 0, recent: state.recent || [], limit: 99 });
   if (!all.length) fail(409, 'No game fits this group yet');
-  return all[Math.floor(Math.random()*all.length)];
+  return all[pvRandInt(all.length)];
 }
 
 function setLength(state, body) {
@@ -2495,7 +4804,7 @@ function setAudience(state, body, room) {
 
 function choicesFor(card, lang, players, uid) {
   const t = card.type;
-  if (t === 'pick' || t === 'pick_write' || t === 'pick_guess' || t === 'spotlight') {
+  if (t === 'pick' || t === 'pick_write' || t === 'pick_guess' || t === 'spotlight' || t === 'rank') {
     return card[lang].options.map((label, i) => ({ i, label }));
   }
   if (t === 'yesno') return [{ v: 'yes', label: LABELS[lang].yes }, { v: 'no', label: LABELS[lang].no }];
@@ -2543,6 +4852,9 @@ function cardView(cardId, lang, players, uid, spotId) {
 function displayValue(card, lang, v, players) {
   if (!v) return null;
   if (card.type === 'ttl' || card.type === 'meld' || card.type === 'funny') return null;
+  if (v.order) return v.order.map((i) => card[lang].options[i]).join(' › ');
+  if (v.opt) return draftLabel(v.opt, lang);
+  if (v.skip && card.type === 'draft') return lang === 'pt' ? 'Passou' : 'Passed';
   if (v.i !== undefined) return card[lang].options[v.i];
   if (v.t !== undefined) return v.t;
   if (v.v !== undefined) return card.type === 'nhie' ? LABELS[lang][v.v === 'yes' ? 'have' : 'never'] : LABELS[lang][v.v];
@@ -2601,12 +4913,19 @@ function renderRound(r, lang, players, sips) {
     }
   } else if (card.type === 'whosaid') {
     rows.forEach((row) => { row.guess = null; row.right = row.point; });
-  } else if (card.type === 'spotlight') {
+  } else if (card.type === 'spotlight' || card.type === 'rank') {
+    const actual = r.answers[spot];
     for (const row of rows) {
       const isSpot = row.id === spot;
       row.role = isSpot ? 'spot' : 'guesser';
       if (!isSpot) { row.answer = row.guess; row.guess = null; }
       row.about = (players.find((p) => p.id === spot) || {}).name;
+      const g = r.guesses && r.guesses[row.id];
+      if (!isSpot && g && g.c) row.conf = g.c;
+      if (card.type === 'rank' && !isSpot && g && actual) {
+        row.hits = actual.order.filter((o, k) => g.order[k] === o).length;
+        row.perfect = row.hits === actual.order.length;
+      }
     }
   } else if (card.en.options && card.type !== 'write') {
     tally = card[lang].options.map((label, i) => ({ label, count: players.filter((p) => r.answers[p.id] && r.answers[p.id].i === i).length }));
@@ -2634,6 +4953,34 @@ function renderRound(r, lang, players, sips) {
   }
   const ttlA = card.type === 'ttl' ? r.answers[spot] : null;
   return { cardId: card.id, mode: card.mode, type: card.type, text: whoTokens(nameSelf(card[lang].text, lang, card.type), players, r.spot), rows, tally, top, spot: spot || null, ttl: ttlA ? { statements: ttlA.s, lie: ttlA.lie } : null, meld };
+}
+
+// Date Night Draft: the three options on offer now, and the plan so far (final plan once the last decision is made).
+function draftLines(state, lang, players) {
+  const ext = state.session ? state.session.extended : !!state.extended;
+  const keys = (ext ? DRAFT.extended : DRAFT.standard);
+  return keys.map((key) => {
+    const p = (state.plan || {})['draft-' + key];
+    const by = p && players.find((x) => x.id === p.by);
+    return { key, title: DRAFT.decisions[key][lang], by: by ? by.name : null, done: !!p, passed: !!p && !p.opt, label: p && p.opt ? draftLabel(p.opt, lang) : null };
+  });
+}
+function draftView(state, lang, players) {
+  if (state.mode !== 'draft') return null;
+  const d = state.draft || { offer: [], seen: [], redraws: 0 };
+  const card = state.card && CARD_INDEX[state.card.id];
+  const lines = draftLines(state, lang, players);
+  const over = state.phase === 'over';
+  return {
+    setting: state.variant,
+    offer: state.phase === 'answer' ? d.offer.map((id) => ({ id, label: draftLabel(id, lang) })) : [],
+    canRedraw: !!card && state.phase === 'answer' && draftOptionIds(draftKey(card), state.variant).filter((id) => !d.seen.includes(id)).length >= 3,
+    redraws: d.redraws,
+    plan: lines,
+    final: over ? (state.planLines || lines.map((l) => `${l.title}: ${l.label || (lang === 'pt' ? 'Sem escolha' : 'No pick')}`)) : null,
+    edited: !!state.planLines,
+    keep: { agreed: state.keepAgree || [], saved: !!state.keepSaved },
+  };
 }
 
 function roomView(room, state, players, uid, lang) {
@@ -2691,7 +5038,9 @@ function roomView(room, state, players, uid, lang) {
     counts,
     audience: state.audience,
     couplesOk: !!(room.linkVerified && idsOf(room).length === 2),
-    eligibility: Object.fromEntries(MODE_IDS.map((id) => [id, eligibility(id, { audience: state.audience, count: players.length, linked: room.linkVerified === true })])),
+    variant: state.variant || null,
+    draft: draftView(state, lang, players),
+    eligibility: Object.fromEntries([...MODE_IDS, ...Object.keys(VARIANTS)].map((id) => [id, eligibility(id, { audience: state.audience, count: players.length, linked: room.linkVerified === true })])),
     recs: recommend({ audience: state.audience, count: players.length, linked: room.linkVerified === true }, { heat: state.heat || 0, recent: state.recent || [] }),
     recent: (state.recent || []).slice(0, 5),
     heatVote: state.heatVote ? { to: state.heatVote.to, by: state.heatVote.by, yes: state.heatVote.yes, need: players.length } : null,
@@ -2792,7 +5141,10 @@ function botAct(){
     if(!need)continue;
     botTimers[b.id]=setTimeout(()=>{botTimers[b.id]=null;try{
       const card=CARD_INDEX[st.card.id];let body;const n=card.en.options?card.en.options.length:0;
-      if(card.type==='pick'||card.type==='pick_guess'||card.type==='spotlight'||card.type==='pick_write')body={i:Math.floor(Math.random()*n)};
+      if(card.type==='rank')body={order:[0,1,2,3].sort(()=>Math.random()-.5)};
+      else if(card.type==='draft')body={opt:st.draft.offer[0]};
+      else if(card.type==='spotlight'&&st.variant==='risk'&&st.phase==='guess')body={i:Math.floor(Math.random()*n),c:1+Math.floor(Math.random()*3)};
+      else if(card.type==='pick'||card.type==='pick_guess'||card.type==='spotlight'||card.type==='pick_write')body={i:Math.floor(Math.random()*n)};
       else if(card.type==='yesno'||card.type==='nhie')body={v:Math.random()<.5?'yes':'no'};
       else if(card.type==='mlt')body={u:idsOf(ROOM)[Math.floor(Math.random()*idsOf(ROOM).length)]};
       else if(card.type==='meld'&&st.phase==='guess')body={n:Math.max(1,Math.min(10,st.target+Math.floor(Math.random()*5)-2))};
@@ -2827,7 +5179,7 @@ const mockFetch=async(url,opts={})=>{
   const ok=(d,s=200)=>new Response(JSON.stringify(d),{status:s});
   const err=(s,e)=>new Response(JSON.stringify({error:e}),{status:s});
   try{
-  if(path==='/api/meta')return ok({avatars:AVATARS,colors:COLORS,shelves:SHELVES,games:libraryGames()});
+  if(path==='/api/meta')return ok({avatars:AVATARS,colors:COLORS,shelves:SHELVES,games:libraryGames(),variants:Object.entries(VARIANTS).map(([id,v])=>({id,of:v.of,icon:v.icon,color:v.color,name:v.name,desc:v.desc,players:v.players,minHeat:0}))});
   const mk=(o)=>{ME=Object.assign({id:'me',name:'You',avatar:'🦊',color:'#ff6fa8',lang:'en',friendCode:'YOU123',photo:null,savedPhoto:null,usePhoto:true,username:null,email:null,hasAccount:false,admin:true},o);return ME;};
   const sync=()=>{ME.photo=ME.savedPhoto&&ME.usePhoto?ME.savedPhoto:null;return ME;};
   if(path==='/api/signup'){mk({name:String(body.name||'').trim()||'You',avatar:body.avatar,color:body.color,lang:body.lang,savedPhoto:body.photo||null,usePhoto:body.usePhoto!==false});return ok({token:'a'.repeat(64),user:sync()},201);}
@@ -2882,6 +5234,9 @@ const mockFetch=async(url,opts={})=>{
     else if(act==='pick'){st.picks=st.picks||{};st.picks.me=st.picks.me===body.mode?null:body.mode;}
     else if(act==='length')setLength(st,body);
     else if(act==='heat')setHeat(st,body,ROOM,'me',['bot','bot2']);
+    else if(act==='plan'){if(st.mode!=='draft'||st.phase!=='over')return err(409,'The plan is not finished yet');st.planLines=(body.lines||[]).slice(0,12).map(l=>cleanText(l).slice(0,200));st.keepAgree=[];}
+    else if(act==='keepPlan'){if(st.mode!=='draft'||st.phase!=='over')return err(409,'The plan is not finished yet');if(!st.keepSaved){const set=new Set(st.keepAgree||[]);if(body.agree===false)set.delete('me');else{set.add('me');set.add('bot');}st.keepAgree=[...set];
+      if(set.has('me')&&set.has('bot')&&ROOM.linkVerified){const pt=ME.lang==='pt';const lines=st.planLines?st.planLines.map(t=>({name:'',text:t})):draftLines(st,pt?'pt':'en',[]).map(l=>({name:l.title,text:l.label||'—'}));C.keep(cpl('bot'),'both',(pt?'Rascunho do Encontro · ':'Date Night Draft · ')+st.variant,lines,'draft:'+st.session.id);st.keepSaved=true;}}}
     else if(act==='heatVote')voteHeat(st,ROOM,'me',body.agree===true);
     else if(act==='surprise'){const mode=pickSurprise(st,ROOM);return ok({mode});}
     else if(act==='sips')setSips(st,body);
@@ -3033,7 +5388,7 @@ Object.assign(UI.en, {
   shelfCouple: '💞 Couples games', shelfParty: '🎉 Party games', playingAs: 'Playing as', switchTo: 'Switch to {w}', tagSips: '🍺 sips', tagSpicy: '🔥 spicy',
   meldYour: '🧠 Your secret spot is {n}. Give a clue that points there.', meldCluePh: 'One word or a short clue', meldWait: '{name} is thinking of a clue…', meldGuess: 'Where on the scale? <br>💬 {clue}', meldWaitG: 'Waiting for guesses…', meldTarget: '🎯 Secret spot: {n}', meldScore: 'Exact = 3 · off by 1 = 2 · off by 2 = 1',
   funnyVote: 'Vote for the funniest one (not yours).', votes: '😂 {n}', funnyWin: '😂 Funniest: {names}', ruleMeld: '🍺 Off by 3 or more = sip. Nobody close = clue giver sips.', ruleFunny: '🍺 No votes = sip.',
-  nextDayPreview: '⏭ Preview: jump to tomorrow', removeP: 'Remove from room', removeBody: '{name} will leave this room. They can rejoin with the code. Scores for the next game start fresh.', needLink: 'Link with your partner first', notHere: 'Not for this group', playersExact: '{n} players', recsTitle: 'Good for this group', recentTitle: 'Recently played', recsSolo: 'Invite someone to see games for your group. The Game Library has solo practice.', surprise: 'Surprise me', surpriseBody: 'How about {name}? Same heat, same sips setting. Nothing changes unless you start it.', startIt: 'Start it', agree: 'Agree', noThanks: 'No thanks', heatAsk: '{name} wants to turn the heat up to {level}', heatAgreed: '{a} of {n} agreed. It only changes when everyone says yes.', heatAsked: 'Asked everyone to agree', trLabel: '🌐 Translate', trOff: 'Off', original: 'Original', trFail: 'Translation is not available right now.', missed: '❌ missed', ptsN: '+{n} points', saidAloud: '🗣 I said it out loud', saidAloudT: '🗣 Said it out loud', storyTime: '📖 Only {name}! Story time: tell it or sip.', spicyLock: '🌶 Needs Spicy', spicyNeeded: 'Spill or Skip plays at Spicy or Naughty. Ask everyone to agree to Spicy?', switchHeat: 'Switch to Spicy', twoPlayers: '2 players', unlockMore: 'invite {n} more',
+  nextDayPreview: '⏭ Preview: jump to tomorrow', removeP: 'Remove from room', removeBody: '{name} will leave this room. They can rejoin with the code. Scores for the next game start fresh.', needLink: 'Link with your partner first', sweetOnly: '🍬 Sweet only', draftChoose: 'Is this date night together, or from far away?', draftTogether: '🏡 Together', draftRemote: '💻 Remote', riskSure: 'How sure are you?', riskHint: 'Right earns your bet. Wrong loses it.', riskLock: 'Lock it in', conf1: '1 · Maybe', conf2: '2 · Pretty sure', conf3: '3 · All in', rankPlaced: 'Your order, favorite first', rankClear: 'Start over', rankSend: 'Lock in my order', rankGuess: 'Guess how {name} ranked these. Tap to place, then adjust with ▲▼.', rankRanked: 'ranked', rankHits: '{n} of 4 in place', rankPerfect: 'Perfect order! +2 bonus', draftTurn: 'Your turn to draft: {title}', draftWaiting: '{name} is drafting: {title}', draftRedraw: '🔄 Show 3 new', draftPass: 'Pass this one', draftPlan: 'The plan so far', draftFinal: 'Your date night plan', draftSave: 'Save edits', draftCopy: 'Copy plan', draftCopied: 'Plan copied', draftKeep: '⭐ Keep this plan as a Keepsake', draftKeepAgreed: 'You agreed. Waiting for {name}. Tap to undo.', draftKept: '⭐ Kept as a Keepsake', draftKeepHint: 'The Keepsake is saved only when you both agree.', draftPassed: 'Passed', draftRemoteHint: 'Remote: everything works over a call or by delivery.', draftTogetherHint: 'Together: plans for the same place.',  notHere: 'Not for this group', playersExact: '{n} players', recsTitle: 'Good for this group', recentTitle: 'Recently played', recsSolo: 'Invite someone to see games for your group. The Game Library has solo practice.', surprise: 'Surprise me', surpriseBody: 'How about {name}? Same heat, same sips setting. Nothing changes unless you start it.', startIt: 'Start it', agree: 'Agree', noThanks: 'No thanks', heatAsk: '{name} wants to turn the heat up to {level}', heatAgreed: '{a} of {n} agreed. It only changes when everyone says yes.', heatAsked: 'Asked everyone to agree', trLabel: '🌐 Translate', trOff: 'Off', original: 'Original', trFail: 'Translation is not available right now.', missed: '❌ missed', ptsN: '+{n} points', saidAloud: '🗣 I said it out loud', saidAloudT: '🗣 Said it out loud', storyTime: '📖 Only {name}! Story time: tell it or sip.', spicyLock: '🌶 Needs Spicy', spicyNeeded: 'Spill or Skip plays at Spicy or Naughty. Ask everyone to agree to Spicy?', switchHeat: 'Switch to Spicy', twoPlayers: '2 players', unlockMore: 'invite {n} more',
 });
 Object.assign(UI.pt, {
   worldCouple: 'Casal 💞', worldParty: 'Festa 🎉', you: 'Você', youAnd: 'Você & {name}', streak: 'dias seguidos', sparksL: 'faíscas', skipsL: 'folgas',
@@ -3047,7 +5402,7 @@ Object.assign(UI.pt, {
   shelfCouple: '💞 Jogos de casal', shelfParty: '🎉 Jogos de festa', playingAs: 'Jogando como', switchTo: 'Mudar para {w}', tagSips: '🍺 goles', tagSpicy: '🔥 ousado',
   meldYour: '🧠 Seu ponto secreto é {n}. Dê uma dica que aponte pra lá.', meldCluePh: 'Uma palavra ou dica curta', meldWait: '{name} está pensando numa dica…', meldGuess: 'Onde fica na escala? <br>💬 {clue}', meldWaitG: 'Esperando os palpites…', meldTarget: '🎯 Ponto secreto: {n}', meldScore: 'Na mosca = 3 · errou por 1 = 2 · por 2 = 1',
   funnyVote: 'Vote na mais engraçada (não a sua).', votes: '😂 {n}', funnyWin: '😂 Mais engraçada: {names}', ruleMeld: '🍺 Errou por 3 ou mais = bebe. Ninguém chegou perto = quem deu a dica bebe.', ruleFunny: '🍺 Sem votos = bebe.',
-  nextDayPreview: '⏭ Prévia: pular para amanhã', removeP: 'Tirar da sala', removeBody: '{name} sai desta sala. Pode entrar de novo com o código. O placar do próximo jogo começa do zero.', needLink: 'Vincule-se ao seu parceiro primeiro', notHere: 'Não serve para este grupo', playersExact: '{n} jogadores', recsTitle: 'Bons para este grupo', recentTitle: 'Jogados recentemente', recsSolo: 'Chame alguém para ver jogos para o seu grupo. A Biblioteca tem treino solo.', surprise: 'Me surpreenda', surpriseBody: 'Que tal {name}? Mesmo nível, mesma regra de goles. Nada muda até você começar.', startIt: 'Começar', agree: 'Concordo', noThanks: 'Agora não', heatAsk: '{name} quer subir o nível para {level}', heatAgreed: '{a} de {n} concordaram. Só muda quando todos disserem sim.', heatAsked: 'Pedi para todos concordarem', trLabel: '🌐 Traduzir', trOff: 'Não', original: 'Original', trFail: 'A tradução não está disponível agora.', missed: '❌ errou', ptsN: '+{n} pontos', saidAloud: '🗣 Falei em voz alta', saidAloudT: '🗣 Falou em voz alta', storyTime: '📖 Só {name}! Hora da história: conta ou bebe.', spicyLock: '🌶 Só no Ousado', spicyNeeded: 'Conta ou Pula é jogado no Ousado ou Safado. Pedir que todos concordem com Ousado?', switchHeat: 'Mudar para Ousado', twoPlayers: '2 jogadores', unlockMore: 'chame +{n}',
+  nextDayPreview: '⏭ Prévia: pular para amanhã', removeP: 'Tirar da sala', removeBody: '{name} sai desta sala. Pode entrar de novo com o código. O placar do próximo jogo começa do zero.', needLink: 'Vincule-se ao seu parceiro primeiro', sweetOnly: '🍬 Só leve', draftChoose: 'Esse encontro é juntos ou à distância?', draftTogether: '🏡 Juntos', draftRemote: '💻 À distância', riskSure: 'Quão certo você está?', riskHint: 'Acertou, ganha a aposta. Errou, perde.', riskLock: 'Confirmar', conf1: '1 · Talvez', conf2: '2 · Bem certo', conf3: '3 · Tudo', rankPlaced: 'Sua ordem, favorito primeiro', rankClear: 'Recomeçar', rankSend: 'Confirmar minha ordem', rankGuess: 'Adivinhe como {name} ordenou. Toque para colocar e ajuste com ▲▼.', rankRanked: 'ordenou', rankHits: '{n} de 4 no lugar', rankPerfect: 'Ordem perfeita! +2 de bônus', draftTurn: 'Sua vez de escolher: {title}', draftWaiting: '{name} está escolhendo: {title}', draftRedraw: '🔄 Mostrar 3 novas', draftPass: 'Pular esta', draftPlan: 'O plano até agora', draftFinal: 'O plano do seu encontro', draftSave: 'Salvar edições', draftCopy: 'Copiar plano', draftCopied: 'Plano copiado', draftKeep: '⭐ Guardar este plano como Lembrança', draftKeepAgreed: 'Você concordou. Aguardando {name}. Toque para desfazer.', draftKept: '⭐ Guardado como Lembrança', draftKeepHint: 'A Lembrança só é salva se vocês dois concordarem.', draftPassed: 'Pulou', draftRemoteHint: 'À distância: tudo funciona por chamada ou entrega.', draftTogetherHint: 'Juntos: planos para o mesmo lugar.',  notHere: 'Não serve para este grupo', playersExact: '{n} jogadores', recsTitle: 'Bons para este grupo', recentTitle: 'Jogados recentemente', recsSolo: 'Chame alguém para ver jogos para o seu grupo. A Biblioteca tem treino solo.', surprise: 'Me surpreenda', surpriseBody: 'Que tal {name}? Mesmo nível, mesma regra de goles. Nada muda até você começar.', startIt: 'Começar', agree: 'Concordo', noThanks: 'Agora não', heatAsk: '{name} quer subir o nível para {level}', heatAgreed: '{a} de {n} concordaram. Só muda quando todos disserem sim.', heatAsked: 'Pedi para todos concordarem', trLabel: '🌐 Traduzir', trOff: 'Não', original: 'Original', trFail: 'A tradução não está disponível agora.', missed: '❌ errou', ptsN: '+{n} pontos', saidAloud: '🗣 Falei em voz alta', saidAloudT: '🗣 Falou em voz alta', storyTime: '📖 Só {name}! Hora da história: conta ou bebe.', spicyLock: '🌶 Só no Ousado', spicyNeeded: 'Conta ou Pula é jogado no Ousado ou Safado. Pedir que todos concordem com Ousado?', switchHeat: 'Mudar para Ousado', twoPlayers: '2 jogadores', unlockMore: 'chame +{n}',
 });
 const S = { token: localStorage.getItem('cg_token'), me: null, meta: null, lang: localStorage.getItem('cg_lang') || ((navigator.language || '').toLowerCase().startsWith('pt') ? 'pt' : 'en'),
   code: null, view: null, msgs: [], lastMsgId: 0, seenMsgId: 0, sig: '', timer: null, busy: false, draft: null };
@@ -3371,6 +5726,9 @@ const LIB_RULES = {
  truths: { en: ['Each round, you both get the same question.', 'Tap one answer, or write your own.', 'Then compare: where did you match?'], pt: ['Em cada rodada, vocês recebem a mesma pergunta.', 'Toque numa resposta ou escreva a sua.', 'Depois comparem: onde vocês combinaram?'] },
  deep: { en: ['Questions get deeper across three levels.', 'Each of you writes an answer in your own words.', 'Compare answers. You earn stars together.'], pt: ['As perguntas se aprofundam em três níveis.', 'Cada um escreve uma resposta com as próprias palavras.', 'Comparem as respostas. Vocês ganham estrelas juntos.'] },
  meld: { en: ['One of you gets a secret spot on a scale.', 'Give a clue for that spot on the 1–10 scale.', 'The other guesses the spot. Closer is better.'], pt: ['Um de vocês recebe um ponto secreto numa escala.', 'Dê uma dica para esse ponto na escala de 1 a 10.', 'O outro tenta adivinhar o ponto. Quanto mais perto, melhor.'] },
+ rank: { en: ['The spotlight player ranks four choices in secret, favorite first.', 'Everyone else guesses the order.', 'Each spot in the right place is 1 point. A perfect order is +2 more.', 'Take turns in the spotlight. 2 to 4 players.'], pt: ['Quem está no foco ordena quatro opções em segredo, a favorita primeiro.', 'Os outros adivinham a ordem.', 'Cada posição certa vale 1 ponto. Ordem perfeita dá +2.', 'Revezem o foco. De 2 a 4 pessoas.'] },
+ draft: { en: ['Choose Together or Remote first.', 'Take turns. Each turn shows 3 options for one decision: setting, food, activity, soundtrack, a small surprise and the ending.', 'Pick one, show 3 new ones, or pass. Redraws and passes are free but earn nothing.', 'At the end you get a plan you can edit and copy. Keep it as a Keepsake only if you both agree. Extended adds timing, budget, backup and a keepsake. For two linked partners.'], pt: ['Escolham primeiro Juntos ou À distância.', 'Revezem. Cada vez mostra 3 opções para uma decisão: cenário, comida, atividade, trilha sonora, uma pequena surpresa e o final.', 'Escolha uma, mostre 3 novas ou pule. Trocar e pular é de graça, mas não rende nada.', 'No fim vocês têm um plano para editar e copiar. Só vira Lembrança se os dois concordarem. O Longo inclui horário, orçamento, plano B e uma lembrança. Para dois parceiros vinculados.'] },
+ risk: { en: ['Same as Guess the Answer, for exactly two players.', 'When you guess, also choose how sure you are: 1, 2 or 3.', 'Right: you win that many points. Wrong: you lose them. Scores can go below zero.', 'Your bet stays hidden until the reveal. It does not change your Sparks.'], pt: ['Igual a Adivinhe a Resposta, para exatamente duas pessoas.', 'Ao adivinhar, escolha também quão certo você está: 1, 2 ou 3.', 'Acertou: ganha esses pontos. Errou: perde. O placar pode ficar negativo.', 'A aposta fica escondida até a revelação. Ela não muda as suas Faíscas.'] },
  guess: { en: ['One of you picks an answer to a question.', 'The other guesses what was picked.', 'Take turns in the spotlight.'], pt: ['Um de vocês escolhe uma resposta para a pergunta.', 'O outro tenta adivinhar o que foi escolhido.', 'Revezem-se no holofote.'] },
  ttl: { en: ['Write two true things about yourself and one lie.', 'Your partner guesses which one is the lie.', 'Take turns.'], pt: ['Escreva duas verdades sobre você e uma mentira.', 'Seu par adivinha qual é a mentira.', 'Revezem-se.'] },
  wyr: { en: ['Two choices appear. Pick one.', 'Then see who picked what.', 'Compare your choices before moving on.'], pt: ['Aparecem duas opções. Escolha uma.', 'Depois veja quem escolheu o quê.', 'Comparem as escolhas antes de continuar.'] },
@@ -3407,6 +5765,9 @@ function libraryDemo(id) {
     deep: [L('What small thing made you happy today? Think of your answer.', 'Que coisinha te deixou feliz hoje? Pense na sua resposta.'), [L('Reveal both examples','Ver as duas respostas')], () => L('Alex loved the sunrise. Dani loved a voice note from a friend. What made your moment special?', 'Alex adorou o nascer do sol. Dani adorou um áudio de um amigo. O que tornou seu momento especial?')],
     meld: [L('Cold (1) to hot (10). Alex’s clue is “fresh coffee.” Pick a number.', 'Frio (1) a quente (10). A dica de Alex é “café fresquinho”. Escolha um número.'), Array.from({length:10}, (_, i) => String(i+1)), i => L('Secret spot 9. Both earn ', 'Ponto secreto 9. Os dois ganham ') + Math.max(0, 3 - Math.abs(i - 8)) + ' ★'],
     guess: [L('Which pet did Alex choose?', 'Qual bichinho Alex escolheu?'), [L('Cat','Gato'), L('Dog','Cachorro'), L('Parrot','Papagaio')], i => i === 1 ? L('Dog! Correct. You earn 2 stars.', 'Cachorro! Acertou. Você ganha 2 estrelas.') : L('Alex chose the dog. Your turn to choose next.', 'Alex escolheu o cachorro. Agora é sua vez de escolher.')],
+    rank: [L('Alex ranked: 1 Popcorn, 2 Chocolate, 3 Chips, 4 Fruit. Which did Alex put first?', 'Alex ordenou: 1 Pipoca, 2 Chocolate, 3 Batata frita, 4 Fruta. Qual ficou em primeiro?'), [L('Popcorn','Pipoca'), L('Chocolate','Chocolate'), L('Fruit','Fruta')], i => i === 0 ? L('Popcorn! That spot is a point. In the game you place all four, and a perfect order is +2.', 'Pipoca! Essa posição vale um ponto. No jogo você coloca as quatro, e a ordem perfeita dá +2.') : L('Not first this time. Each correct spot is a point.', 'Não foi a primeira desta vez. Cada posição certa vale um ponto.')],
+    draft: [L('Dinner for a Together date. Alex draws 3 options. Pick one:', 'Jantar de um encontro Juntos. Alex tirou 3 opções. Escolha uma:'), [L('Homemade pasta','Macarrão caseiro'), L('Tacos with all the toppings','Tacos com todos os recheios'), L('A new recipe neither has tried','Uma receita nova que nenhum dos dois fez')], i => L('Locked in. ', 'Combinado. ') + L('A redraw or a pass is free but earns nothing. After six decisions you get a plan you can edit and copy.', 'Trocar ou pular é de graça, mas não rende nada. Depois de seis decisões vocês têm um plano para editar e copiar.')],
+    risk: [L('Alex picked a pet. Guess it, then bet.', 'Alex escolheu um bichinho. Adivinhe e aposte.'), [L('Dog · all in (3)','Cachorro · tudo (3)'), L('Cat · all in (3)','Gato · tudo (3)'), L('Cat · cautious (1)','Gato · cauteloso (1)')], i => i === 0 ? L('Alex picked the dog. +3 points!', 'Alex escolheu o cachorro. +3 pontos!') : i === 1 ? L('Alex picked the dog. −3 points.', 'Alex escolheu o cachorro. −3 pontos.') : L('Alex picked the dog. −1 point.', 'Alex escolheu o cachorro. −1 ponto.')],
     ttl: [L('Which statement is Alex’s lie?', 'Qual é a mentira de Alex?'), [L('I have a twin','Tenho um irmão gêmeo'),L('I speak five languages','Falo cinco idiomas'),L('I can juggle','Sei fazer malabarismo')], i => (i===1 ? L('Correct! ','Acertou! ') : L('Fooled you! ','Te enganou! ')) + L('Alex only speaks two languages.', 'Alex só fala dois idiomas.')],
     wyr: [L('Would you rather…','Você prefere…'),[L('Fly','Voar'),L('Turn invisible','Ficar invisível')], i => i ? L('Alex chose flying. Different picks!', 'Alex escolheu voar. Respostas diferentes!') : L('You both chose flying!', 'Os dois escolheram voar!')],
     nhie: [L('Never have I ever missed a flight.', 'Eu nunca perdi um voo.'), [L('I have','Já perdi'),L('Never','Nunca')], i => i ? L('Keep all five fingers up.', 'Continue com os cinco dedos levantados.') : L('Fold one finger. Four left.', 'Abaixe um dedo. Restam quatro.')],
@@ -3419,7 +5780,7 @@ function libraryDemo(id) {
 }
 function openLibraryDemo(el) {
   const [prompt, options] = libraryDemo(el.dataset.id);
-  const box = el.parentElement.querySelector('.demo');
+  const box = el.nextElementSibling;
   el.hidden = true;
   box.innerHTML = `<p><b>${esc(prompt)}</b></p><div class="row wrap">${options.map((o,i)=>`<button class="alt sm" aria-pressed="false" data-act="tryChoice" data-id="${el.dataset.id}" data-i="${i}">${esc(o)}</button>`).join('')}</div><output aria-live="polite"></output>`;
   box.querySelector('button').focus({preventScroll:true});
@@ -3437,7 +5798,7 @@ function renderLibrary() {
     const length = g.id === 'guess' ? L('16 for two, 15 for groups','16 em dupla, 15 em grupo') : standard;
     const lengths = standard === extended ? t('deepCount',{n:standard}) : t('deepShort')+' · '+length+' / '+t('deepLong')+' · '+extended;
     const duration = standard === extended ? '5–10 min' : '5–20 min';
-    const tags = [who, g.players.join('–')+' '+t('libPlayers'), '≈ '+duration, range];
+    const tags = [who, (g.players[0] === g.players[1] ? g.players[0] : g.players.join('–'))+' '+t('libPlayers'), '≈ '+(g.minutes ? g.minutes.join('–')+' min' : duration), g.heats && g.heats.length === 1 && g.heats[0] === 0 ? t('sweetOnly') : range];
     const rules = LIB_RULES[g.id]?.[S.lang] || [];
     return `<details class="card entry" data-game="${g.id}"><summary>
       <span class="row"><b class="grow">${g.icon} ${esc(g.name[S.lang])}</b><span class="plus" aria-hidden="true">+</span></span>
@@ -3446,7 +5807,8 @@ function renderLibrary() {
       <section>${standard ? `<p><b>${esc(lengths)}</b></p>` : ''}<b>${L('How to play','Como jogar')}</b><ol>${rules.map(r=>`<li>${esc(r)}</li>`).join('')}</ol>
       <b>${g.id==='deep' ? t('lvl'+(h+1)) : L('Sample prompts','Exemplos')}</b>
       ${librarySamples(g,h,filter)}
-      ${h>=g.minHeat && libraryDemo(g.id) ? `<button class="wide alt sm" data-act="tryDemo" data-id="${g.id}">${L('Try a demo','Experimentar uma rodada')}</button><div class="demo"></div>` : ''}</section></details>`;
+      ${h>=g.minHeat && libraryDemo(g.id) ? `<button class="wide alt sm" data-act="tryDemo" data-id="${g.id}">${L('Try a demo','Experimentar uma rodada')}</button><div class="demo"></div>` : ''}
+      ${g.id === 'guess' ? `<b>🎲 ${esc(gameDef('risk').name[S.lang])} · ${L('2 players','2 pessoas')}</b><p class="muted" style="margin:4px 0">${esc(gameDef('risk').desc[S.lang])}</p><ol>${LIB_RULES.risk[S.lang].map(r=>`<li>${esc(r)}</li>`).join('')}</ol><button class="wide alt sm" data-act="tryDemo" data-id="risk">${L('Try a Risk It demo','Experimentar o Arrisca')}</button><div class="demo"></div>` : ''}</section></details>`;
   };
   app.innerHTML = `<div class="catalog"><div class="top"><button class="ghost sm" data-act="home">← ${t('back')}</button>
     <div class="row">${appearanceBtn()}${world()==='couple' && S.couple && S.couple.names?.[S.me.id] && S.couple.names?.[partner()?.id] ? `<span class="chip">✨ ${S.couple.sparks} ${t('sparksL')}</span>` : ''}</div></div>
@@ -3656,7 +6018,7 @@ function renderBar() {
 }
 function renderStage(force) {
   const v = S.view;
-  const sig = JSON.stringify([v.phase, v.mode, v.played, v.rounds, v.card && v.card.id, v.answered, v.guessed, v.ready, v.heat, v.extended, v.sips, v.audience, v.players.map((p) => p.id), v.reveal && v.reveal.cardId, v.winner, v.spot && v.spot.id, v.picks, v.inviting]);
+  const sig = JSON.stringify([v.phase, v.mode, v.played, v.rounds, v.card && v.card.id, v.answered, v.guessed, v.ready, v.heat, v.extended, v.sips, v.audience, v.players.map((p) => p.id), v.reveal && v.reveal.cardId, v.winner, v.spot && v.spot.id, v.picks, v.inviting, v.draft]);
   if (sig === S.sig && !force) return; S.sig = sig;
   { // sound cues for what just changed
     const me = v.players.find((p) => p.id === v.me), prev = S.snap || {}, cur = { card: v.card && v.card.id, phase: v.phase, score: me ? me.score : 0, answered: v.answered };
@@ -3699,11 +6061,13 @@ const TAGS = { sweet: 'tagSweet', friends: 'tagFriends', spicy: 'tagSpicy' };
 function deepLength(v) {
   return t(v.deepRounds > v.deepStandard ? 'deepLong' : 'deepShort');
 }
+// A game on the shelf: a real title, or a variation of one (Risk It is Guess the Answer with a bet).
+function gameDef(id) { const m = S.meta; return m.games.find((g) => g.id === id) || (m.variants || []).find((g) => g.id === id) || null; }
 function lobbyHtml(v) {
   const party = v.audience === 'friends';
   const n = v.players.length;
   const shelf = (S.meta.shelves || {})[party ? 'friends' : 'couple'] || S.meta.games.map((g) => g.id);
-  const games = shelf.map((id) => S.meta.games.find((g) => g.id === id)).filter(Boolean);
+  const games = shelf.map(gameDef).filter(Boolean);
   const ok = (g) => !v.eligibility || v.eligibility[g.id]?.ok !== false;
   const whyOf = (g) => { const e = v.eligibility && v.eligibility[g.id]; if (!e || e.ok) return ''; const [lo, hi] = g.players || [2, 8]; return e.code === 'count_min' ? t('unlockMore', { n: lo - n }) : e.code === 'count_max' ? t('upTo', { n: hi }) : e.code === 'link' ? t('needLink') : e.code === 'count' ? t('needs2') : t('notHere'); };
   const countOf = (g) => { const [lo, hi] = g.players || [2, 8]; return '👥 ' + (lo === hi ? t('playersExact', { n: lo }) : t('players2', { a: lo, b: hi })); };
@@ -3713,12 +6077,12 @@ function lobbyHtml(v) {
     const who = pickers(g.id), mineOn = v.picks[v.me] === g.id;
     const badge = who.length ? `<span class="pickers">${who.map((p) => avatar(p, 'xs')).join('')}</span>` : '';
     const why = whyOf(g);
-    const tags = [countOf(g), g.minHeat && v.heat < g.minHeat ? t('spicyLock') : '', g.sips && v.sips ? t('tagSips') : ''].filter(Boolean).join(' · ');
+    const tags = [countOf(g), g.heats && g.heats.length === 1 && g.heats[0] === 0 ? t('sweetOnly') : '', g.minHeat && v.heat < g.minHeat ? t('spicyLock') : '', g.sips && v.sips ? t('tagSips') : ''].filter(Boolean).join(' · ');
     return `<button class="slim ${why ? 'off' : ''} ${mineOn && !host ? 'picked' : ''}" style="--c:${g.color}" ${why ? 'disabled' : `data-act="${host ? 'mode' : 'pick'}" data-v="${g.id}"`}><div class="ic">${g.icon}</div>
       <div class="grow"><b>${esc(g.name[S.lang])}</b><span>${esc(g.desc[S.lang])}</span>${v.limits?.[g.id] ? `<span style="font-weight:800;margin-top:5px">${g.id === 'truths' ? '' : deepLength(v) + ' · '}${t('deepCount', { n: v.limits[g.id] })}</span>` : ''}</div>${badge}${why || tags ? `<em>${why || tags}</em>` : ''}</button>`;
   };
   const tiles = [...games.filter(ok), ...games.filter((g) => !ok(g))].map(tile).join('');
-  const byId = (id) => S.meta.games.find((x) => x.id === id);
+  const byId = gameDef;
   const recs = (v.recs || []).map(byId).filter(Boolean), recent = (v.recent || []).map(byId).filter(Boolean);
   const hv = v.heatVote, iAgreed = hv && hv.yes.includes(v.me);
   const heatBanner = hv ? `<div class="card" style="border:1px solid var(--accent,#ff6fa8)"><b>${t('heatAsk', { name: esc((v.players.find((p) => p.id === hv.by) || {}).name || ''), level: t('heat' + hv.to) })}</b><p class="muted" style="margin:6px 0 0">${t('heatAgreed', { a: hv.yes.length, n: hv.need })}</p>${iAgreed ? '' : `<div class="row" style="margin-top:10px"><button class="grow" data-act="heatAgree" data-v="1">${t('agree')}</button><button class="ghost grow" data-act="heatAgree" data-v="0">${t('noThanks')}</button></div>`}</div>` : '';
@@ -3745,7 +6109,8 @@ function gameHtml(v) {
   const progress = v.mode === 'deep' && v.rounds
     ? `<div class="tag" style="margin-top:8px;flex-wrap:wrap"><span>${deepLength(v)}</span><span style="margin-left:auto">${t('deepProgress', { n: v.played, total: v.rounds })}</span></div>`
     : '';
-  const head = `<div class="tag"><span>${g.icon} ${esc(g.name)}</span><span style="margin-left:auto">${c.lvl ? t('level', { n: c.lvl }) + ' · ' + t('lvl' + c.lvl) : t('promptN', { n: v.played })}${v.rounds && !c.lvl ? ' / ' + v.rounds : ''}</span></div>${progress}<div class="q">${whoHtml(c.text)}</div>`;
+  const vd = v.variant === 'risk' ? gameDef('risk') : null;
+  const head = `<div class="tag"><span>${vd ? vd.icon : g.icon} ${esc(vd ? vd.name[S.lang] : g.name)}</span><span style="margin-left:auto">${c.lvl ? t('level', { n: c.lvl }) + ' · ' + t('lvl' + c.lvl) : t('promptN', { n: v.played })}${v.rounds && !c.lvl ? ' / ' + v.rounds : ''}</span></div>${progress}<div class="q">${whoHtml(c.text)}</div>`;
   // Batch only options already visible to this voter. Never send identities or targets.
   if (v.phase === 'guess' && !v.guessed[me]) {
     if (v.anon) fillGameTr(v.anon.map(a => a.text));
@@ -3788,10 +6153,22 @@ function gameHtml(v) {
     body = rule + (v.isSpot ? `<div class="turn">${t('hotYour')}</div>` + answerForm(c, false) : `<div class="turn">${t('theirTurn', { name: esc(spotName) })}</div><div class="waiting"><span class="dot"></span><span>${t('waitingMany', { names: esc(spotName) })}</span></div>`);
   } else if (c.type === 'hotseat' && v.phase === 'guess') {
     body = rule + (v.isSpot ? `<div class="turn">${t('hotWait')}</div>` : `<div class="turn">${t('hotGuess', { name: esc(spotName) })}</div>` + (v.guessed[me] ? waitFor() : answerForm(c, true)));
+  } else if (c.type === 'rank' && (v.phase === 'answer' || v.phase === 'guess')) {
+    const answering = v.phase === 'answer';
+    if (answering && !v.isSpot) body = `<div class="turn">${t('theirTurn', { name: esc(spotName) })}</div><div class="waiting"><span class="dot"></span><span>${t('waitingMany', { names: esc(spotName) })}</span></div>`;
+    else if (!answering && v.isSpot) body = `<div class="turn">${t('othersGuessing')}</div>`;
+    else if (answering ? v.answered[me] : v.guessed[me]) body = waitFor();
+    else body = (answering ? `<div class="turn">${t('yourTurn')}</div>` : `<div class="turn">${t('rankGuess', { name: esc(spotName) })}</div>`) + rankForm(c);
+  } else if (c.type === 'draft' && v.phase === 'answer') {
+    const d = v.draft;
+    body = `<p class="hint">${d.setting === 'remote' ? t('draftRemoteHint') : t('draftTogetherHint')}</p>` + (v.isSpot
+      ? `<div class="turn">${t('draftTurn', { title: esc(c.text) })}</div><div class="choices">${d.offer.map((o) => `<button class="choice" data-act="draftPick" data-id="${esc(o.id)}">${esc(o.label)}</button>`).join('')}</div>
+        <div class="row" style="margin-top:12px"><button class="alt grow" data-act="draftRedraw" ${d.canRedraw ? '' : 'disabled'}>${t('draftRedraw')}</button><button class="ghost grow" data-act="draftPass">${t('draftPass')}</button></div>`
+      : `<div class="turn">${t('draftWaiting', { name: esc(spotName), title: esc(c.text) })}</div><div class="choices">${d.offer.map((o) => `<div class="choice" style="opacity:.8">${esc(o.label)}</div>`).join('')}</div>`) + planHtml(d);
   } else if (c.type === 'spotlight' && v.phase === 'answer') {
     body = rule + (v.isSpot ? `<div class="turn">${t('yourTurn')}</div>` + answerForm(c, false) : `<div class="turn">${t('theirTurn', { name: esc(spotName) })}</div><div class="waiting"><span class="dot"></span><span>${t('waitingMany', { names: esc(spotName) })}</span></div>`);
   } else if (c.type === 'spotlight' && v.phase === 'guess') {
-    body = rule + (v.isSpot ? `<div class="turn">${t('othersGuessing')}</div>` : `<div class="turn">${t('guessWaitHint', { name: esc(spotName) })}</div>` + (v.guessed[me] ? waitFor() : answerForm(c, true)));
+    body = rule + (v.isSpot ? `<div class="turn">${t('othersGuessing')}</div>` : `<div class="turn">${t('guessWaitHint', { name: esc(spotName) })}</div>` + (v.guessed[me] ? waitFor() : v.variant === 'risk' ? riskForm(c) : answerForm(c, true)));
   } else if (v.phase === 'answer') {
     if (v.outMe) body = `<div class="waiting"><span>💀 ${t('sitOut')}</span></div>`;
     else body = rule + (v.answered[me] ? waitFor() : answerForm(c, false));
@@ -3817,6 +6194,7 @@ function gameHtml(v) {
       extra += `<div class="tally">${R.ttl.statements.map((x, i) => `<div class="row" style="margin:4px 0"><span class="grow">${typedHtml(x, R.spot)}</span><b>${i === R.ttl.lie ? '🤥 ' + t('ttlLie') : '✅ ' + t('ttlTruth')}</b></div>`).join('')}</div><div class="match">${t('ttlFooled', { n: fooled })}</div>`;
     }
     if (c.type === 'meld' && R.meld) extra += scale([...rows.filter((r) => r.role === 'guesser' && r.n).map((r) => ({ n: r.n, label: esc(r.name.slice(0, 1)) })), { n: R.meld.target, t: 1, label: R.meld.target }]) + `<div class="match">${t('meldTarget', { n: R.meld.target })} · 💬 ${typedHtml(R.meld.clue, (rows.find((x) => x.role === 'spot') || {}).id)}</div>`;
+    if (c.type === 'draft' && v.draft) extra += planHtml(v.draft);
     if (c.type === 'funny' && R.top && R.top.length) extra += `<div class="match">${t('funnyWin', { names: nameList(R.top) })}</div>`;
     const answerText = (row) => {
       if (c.type === 'meld' && row.role === 'spot') return '💬 ' + typedHtml(R.meld.clue, row.id);
@@ -3828,18 +6206,49 @@ function gameHtml(v) {
     const nh = c.type === 'nhie';
     body = `<div id="rows">` + rows.map((r) => { const p = v.players.find((x) => x.id === r.id);
       const mark = v.sips && r.drink ? ` · ${t('drink')}` : '';
-      const label = c.type === 'funny' ? t('votes', { n: r.votes }) : c.type === 'meld' ? (r.role === 'spot' ? '🧠' : '🎯') : c.type === 'ttl' ? (r.role === 'spot' ? '✍️' : t('bet')) : c.type === 'spotlight' ? (r.role === 'spot' ? `🎯 ${t('spotPicked')}` : `${t('guessAbout', { name: esc(r.about) })}`) : c.type === 'hotseat' ? (r.role === 'spot' ? t('hotSeat') : t('listening')) : '';
-      return `<div class="ans">${avatar(p, 'sm')}<div class="grow"><b>${esc(r.name)}${nh && r.fingers != null ? ` · ✋ ${r.fingers}` : ''}${label ? ` · ${label}` : ''}</b><div class="t">${answerText(r)}${(c.type === 'spotlight' || c.type === 'ttl' || c.type === 'meld') && r.role === 'guesser' ? (r.point ? ' ✅ ' + (r.point > 1 ? t('ptsN', { n: r.point }) : t('youGot')) : ' · ' + t('missed')) : ''}${mark}</div>
+      const label = c.type === 'funny' ? t('votes', { n: r.votes }) : c.type === 'meld' ? (r.role === 'spot' ? '🧠' : '🎯') : c.type === 'ttl' ? (r.role === 'spot' ? '✍️' : t('bet')) : c.type === 'spotlight' ? (r.role === 'spot' ? `🎯 ${t('spotPicked')}` : `${t('guessAbout', { name: esc(r.about) })}`) : c.type === 'hotseat' ? (r.role === 'spot' ? t('hotSeat') : t('listening')) : c.type === 'rank' ? (r.role === 'spot' ? '🏅 ' + t('rankRanked') : t('guessAbout', { name: esc(r.about) })) : '';
+      const sn = r.role !== 'guesser' ? '' : c.type === 'rank' ? ` · ${t('rankHits', { n: r.hits ?? 0 })}${r.perfect ? ' · ' + t('rankPerfect') : ''}${r.point ? ' ✅ ' + t('ptsN', { n: r.point }) : ''}` : (v.variant === 'risk' && c.type === 'spotlight') ? ` · 🎲 ${r.conf || 1} · ${r.point > 0 ? '✅ +' + r.point : '❌ ' + r.point}` : '';
+      return `<div class="ans">${avatar(p, 'sm')}<div class="grow"><b>${esc(r.name)}${nh && r.fingers != null ? ` · ✋ ${r.fingers}` : ''}${label ? ` · ${label}` : ''}</b><div class="t">${answerText(r)}${sn}${(c.type === 'spotlight' || c.type === 'ttl' || c.type === 'meld') && v.variant !== 'risk' && r.role === 'guesser' ? (r.point ? ' ✅ ' + (r.point > 1 ? t('ptsN', { n: r.point }) : t('youGot')) : ' · ' + t('missed')) : ''}${mark}</div>
       ${c.type === 'whosaid' ? `<div class="hint">✅ ${t('whoRight', { n: r.right })}</div>` : ''}
       ${!['spotlight', 'hotseat', 'ttl', 'meld', 'funny'].includes(c.type) && r.guess != null ? `<div class="hint">${t('guessAbout', { name: esc(r.about) })}: ${esc(r.guess)} ${r.point ? '✅ ' + t('youGot') : ''}</div>` : ''}</div></div>`; }).join('') + `</div>` + extra;
     if (v.phase === 'over') {
+      if (c.type === 'draft' && v.draft && v.draft.final) body += draftFinalHtml(v);
       body += `<div class="win">${v.winner ? t('winnerIs', { name: esc(v.winner.name) }) : v.ended === 'limit' ? t(!v.coop && v.players.some((p) => p.score > 0) ? 'tieDone' : 'gameDone') : t('noWinner')}</div>
-        <button class="wide" style="margin-top:14px;background:var(--action-bg,#fff);color:var(--action-ink,#2a1a4a)" data-act="mode" data-v="${esc(v.mode)}">${t('playAgain')}</button>`;
+        <button class="wide" style="margin-top:14px;background:var(--action-bg,#fff);color:var(--action-ink,#2a1a4a)" data-act="mode" data-v="${esc(v.variant === 'risk' ? 'risk' : v.mode)}" data-variant="${v.mode === 'draft' ? esc(v.variant) : ''}">${t('playAgain')}</button>`;
     } else {
       body += `<div class="row" style="margin-top:16px">${v.players.length === 2 ? `<button class="alt" style="background:var(--keep-bg,#ffffff26);color:var(--keep-ink,#fff)" data-act="keepRound">${t('keepIt')}</button>` : ''}<button class="grow" style="background:var(--action-bg,#fff);color:var(--action-ink,#2a1a4a)" data-act="next">${t('next')} →</button></div>`;
     }
   }
   return `<div class="gamecard" style="--c:${g.color}">${head}${body}<div class="center votes"><button class="flag" data-act="vote" data-v="1" data-id="${esc(c.id)}" aria-label="Good prompt">${t('like')}</button><button class="flag" data-act="vote" data-v="-1" data-id="${esc(c.id)}" aria-label="Bad prompt">${t('flag')}</button></div></div>`;
+}
+function rankState(c) { const k = c.id + ':' + S.view.phase; if (!S.rank || S.rank.k !== k) S.rank = { k, order: [] }; return S.rank; }
+function rankForm(c) {
+  const r = rankState(c), n = c.choices.length, label = (i) => esc(c.choices.find((x) => x.i === i).label);
+  const free = c.choices.filter((x) => !r.order.includes(x.i));
+  return `<div class="muted" style="margin-top:10px">${t('rankPlaced')}</div>
+    <ol class="rank">${r.order.map((id, k) => `<li><b>${k + 1}</b><span class="grow">${label(id)}</span><button class="ghost sm" aria-label="Up" data-act="rankMove" data-k="${k}" data-d="-1" ${k === 0 ? 'disabled' : ''}>▲</button><button class="ghost sm" aria-label="Down" data-act="rankMove" data-k="${k}" data-d="1" ${k === r.order.length - 1 ? 'disabled' : ''}>▼</button><button class="ghost sm" aria-label="Remove" data-act="rankRemove" data-k="${k}">✕</button></li>`).join('')}</ol>
+    <div class="choices">${free.map((x) => `<button class="choice" data-act="rankAdd" data-i="${x.i}">＋ ${esc(x.label)}</button>`).join('')}</div>
+    <div class="row" style="margin-top:12px"><button class="ghost sm" data-act="rankClear" ${r.order.length ? '' : 'disabled'}>${t('rankClear')}</button><button class="grow" data-act="rankSend" ${r.order.length === n ? '' : 'disabled'} style="background:var(--action-bg,#fff);color:var(--action-ink,#2a1a4a)">${t('rankSend')}</button></div>`;
+}
+function riskForm(c) {
+  if (!S.risk || S.risk.k !== c.id) S.risk = { k: c.id, i: null, c: null };
+  const R = S.risk;
+  return `<div class="choices">${c.choices.map((x) => `<button class="choice ${R.i === x.i ? 'sel' : ''}" aria-pressed="${R.i === x.i}" data-act="riskPick" data-i="${x.i}">${esc(x.label)}</button>`).join('')}</div>
+    <div class="muted" style="margin-top:12px"><b>${t('riskSure')}</b> ${t('riskHint')}</div>
+    <div class="seg seg3" style="margin-top:6px">${[1, 2, 3].map((n) => `<button class="${R.c === n ? 'on' : ''}" aria-pressed="${R.c === n}" data-act="riskConf" data-v="${n}">${t('conf' + n)}</button>`).join('')}</div>
+    <button class="wide" style="margin-top:12px;background:var(--action-bg,#fff);color:var(--action-ink,#2a1a4a)" data-act="riskLock" ${R.i !== null && R.c ? '' : 'disabled'}>${t('riskLock')}</button>`;
+}
+function planHtml(d) {
+  const rows = d.plan.filter((p) => p.done);
+  return rows.length ? `<div class="sectionTitle">${t('draftPlan')}</div><div class="tally">${rows.map((p) => `<div class="row" style="margin:4px 0"><b>${esc(p.title)}</b><span class="grow" style="text-align:right">${p.passed ? t('draftPassed') : esc(p.label)}</span></div>`).join('')}</div>` : '';
+}
+function draftFinalHtml(v) {
+  const d = v.draft, iAgreed = d.keep.agreed.includes(v.me);
+  return `<div class="card" style="margin-top:12px;color:var(--ink)"><b>${t('draftFinal')}</b>
+    <textarea id="writeIn" rows="${d.final.length + 1}" style="width:100%;margin-top:8px">${esc(d.final.join('\n'))}</textarea>
+    <div class="row wrap" style="margin-top:8px"><button class="alt sm" data-act="planSave">${t('draftSave')}</button><button class="alt sm" data-act="planCopy">${t('draftCopy')}</button></div>
+    <p class="muted" style="margin:8px 0">${t('draftKeepHint')}</p>
+    ${d.keep.saved ? `<div class="match">${t('draftKept')}</div>` : `<button class="wide ${iAgreed ? 'alt' : ''}" data-act="planKeep" data-v="${iAgreed ? 0 : 1}">${iAgreed ? t('draftKeepAgreed', { name: esc(v.partnerName) }) : t('draftKeep')}</button>`}</div>`;
 }
 function answerForm(c, isGuess) {
   let html = '';
@@ -4020,11 +6429,32 @@ const handlers = {
   async vote(el) { const v = +el.dataset.v; try { await api('POST', '/api/flag', { cardId: el.dataset.id, vote: v }); S.voted = S.voted || {}; S.voted[el.dataset.id] = v; el.parentElement.querySelectorAll('button').forEach((b) => { b.disabled = true; b.classList.toggle('on', b === el); }); toast(t(v > 0 ? 'liked' : 'flagged')); } catch (e) { toast(e.message); } },
   ageYes() { localStorage.setItem('cg_18', '1'); route(); },
   ageNo() { app.innerHTML = `<div class="card center"><div style="font-size:44px">🔒</div><h2>${t('ageSorry')}</h2></div>`; },
-  mode(el) { const g = S.meta.games.find((x) => x.id === el.dataset.v); if (g && g.minHeat && S.view && S.view.heat < g.minHeat) { S.pendingMode = el.dataset.v; return confirmSheet(t('spicyLock'), t('spicyNeeded'), [{ act: 'closeSheet', label: t('cancel'), cls: 'ghost' }, { act: 'confirmHeatMode', label: t('switchHeat'), cls: '' }]); }
-    const b = { mode: el.dataset.v }; if (el.dataset.sips) b.sips = true; if (el.dataset.heat !== undefined) b.heat = Number(el.dataset.heat); roomAct('mode', b); },
+  mode(el) { if (el.dataset.v === 'draft' && !el.dataset.variant) return confirmSheet('🌙 ' + gameDef('draft').name[S.lang], t('draftChoose'), [{ act: 'draftTogether', label: t('draftTogether'), cls: '' }, { act: 'draftRemote', label: t('draftRemote'), cls: '' }]);
+    const g = S.meta.games.find((x) => x.id === el.dataset.v); if (g && g.minHeat && S.view && S.view.heat < g.minHeat) { S.pendingMode = el.dataset.v; return confirmSheet(t('spicyLock'), t('spicyNeeded'), [{ act: 'closeSheet', label: t('cancel'), cls: 'ghost' }, { act: 'confirmHeatMode', label: t('switchHeat'), cls: '' }]); }
+    const b = { mode: el.dataset.v }; if (el.dataset.variant) b.variant = el.dataset.variant; if (el.dataset.sips) b.sips = true; if (el.dataset.heat !== undefined) b.heat = Number(el.dataset.heat); roomAct('mode', b); },
   next() { roomAct('next'); },
   removePlayer(el) { S.removeId = el.dataset.id; confirmSheet(t('removeP'), t('removeBody', { name: el.dataset.name }), [{ act: 'closeSheet', label: t('cancel'), cls: 'ghost' }, { act: 'removeYes', label: t('removeP'), cls: '' }]); },
   removeYes() { closeSheet(); roomAct('remove', { userId: S.removeId }); },
+  draftTogether() { closeSheet(); roomAct('mode', { mode: 'draft', variant: 'together' }); },
+  draftRemote() { closeSheet(); roomAct('mode', { mode: 'draft', variant: 'remote' }); },
+  draftPick(el) { roomAct('submit', { opt: el.dataset.id }); },
+  draftRedraw() { roomAct('submit', { redraw: true }); },
+  draftPass() { roomAct('submit', { pass: true }); },
+  planSave() { const box = document.getElementById('writeIn'); if (box) roomAct('plan', { lines: box.value.split('\n').map((x) => x.trim()).filter(Boolean) }); },
+  planCopy() { const box = document.getElementById('writeIn'); if (box && navigator.clipboard) navigator.clipboard.writeText(box.value).then(() => toast(t('draftCopied'))).catch(() => {}); },
+  async planKeep(el) {
+    const box = document.getElementById('writeIn'), d = S.view.draft;
+    if (box && d && box.value.trim() !== d.final.join('\n').trim()) { await api('POST', `/api/rooms/${S.code}/plan`, { lines: box.value.split('\n').map((x) => x.trim()).filter(Boolean) }).catch((e) => toast(e.message)); }
+    roomAct('keepPlan', { agree: el.dataset.v === '1' });
+  },
+  rankAdd(el) { S.rank.order.push(Number(el.dataset.i)); renderStage(true); },
+  rankMove(el) { const o = S.rank.order, k = Number(el.dataset.k), j = k + Number(el.dataset.d); if (j < 0 || j >= o.length) return; [o[k], o[j]] = [o[j], o[k]]; renderStage(true); },
+  rankRemove(el) { S.rank.order.splice(Number(el.dataset.k), 1); renderStage(true); },
+  rankClear() { S.rank.order = []; renderStage(true); },
+  rankSend() { if (S.rank.order.length === S.view.card.choices.length) roomAct('submit', { order: S.rank.order.slice() }); },
+  riskPick(el) { S.risk.i = Number(el.dataset.i); renderStage(true); },
+  riskConf(el) { S.risk.c = Number(el.dataset.v); renderStage(true); },
+  riskLock() { if (S.risk.i !== null && S.risk.c) roomAct('submit', { i: S.risk.i, c: S.risk.c }); },
   pick(el) { roomAct('pick', { mode: el.dataset.v }); },
   async acceptInvite(el) { try { const r = await api('POST', '/api/rooms/join', { code: el.dataset.code }); setHash('#/room/' + r.code); } catch (e) { toast(e.message); } },
   async botsAdd() { try { const r = await api('POST', '/api/dev/bots', { action: 'add' }); toast('🤖 ' + r.bots.join(', ')); loadHome(); } catch (e) { toast(e.message); } },

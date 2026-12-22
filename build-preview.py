@@ -1,16 +1,18 @@
 # Builds public/preview.html: the real UI + real game logic, with a simulated partner and no server.
 import re
 srv=open('game-server.js',encoding='utf-8').read()
-decks=open('decks.js',encoding='utf-8').read().replace("module.exports = { DECKS, TYPES, GAMES, SHELVES, SIPS_GAMES, LABELS, AVATARS, COLORS, MAX_ROOM, eligibility, recommend };","").replace("'use strict';","")
+decks=open('decks.js',encoding='utf-8').read().replace("module.exports = { DECKS, TYPES, GAMES, SHELVES, SIPS_GAMES, LABELS, AVATARS, COLORS, MAX_ROOM, eligibility, recommend, VARIANTS, DRAFT, DRAFT_ORDER };","").replace("'use strict';","")
 decks=decks.replace("const PROMPTS = require('./prompts.json');","const PROMPTS = "+open('prompts.json',encoding='utf-8').read()+";")
 decks=decks.replace("const EXTRA = require('./more-prompts.json');","const EXTRA = "+open('more-prompts.json',encoding='utf-8').read()+";")
+decks=decks.replace("const RANK = require('./rank-prompts.json');","const RANK = "+open('rank-prompts.json',encoding='utf-8').read()+";")
+decks=decks.replace("const DRAFT = require('./draft-data.json');","const DRAFT = "+open('draft-data.json',encoding='utf-8').read()+";")
 assert 'require(' not in decks
 cpl=open('couple.js',encoding='utf-8').read().replace("'use strict';","")
 cpl=cpl[:cpl.index('module.exports')]
 cpl="const C = (() => {\n"+cpl+"\nreturn { fresh, norm, today, view, answerDaily, markSeen, credit, buy, place, setTheme, setFrame, keep, unkeep, liveStreak, completeDay, SPARKS };\n})();\n"
 
 logic=srv[srv.index("/* ---------- game logic ---------- */"):srv.index("/* ---------- API ---------- */")]
-logic=logic.replace("crypto.randomInt(all.length)","Math.floor(Math.random()*all.length)")
+logic=logic.replace("crypto.randomInt(","pvRandInt(")
 logic=logic.replace("crypto.randomUUID()","('s'+Math.random().toString(36).slice(2))")
 logic=logic.replace("const sha = (x) => crypto.createHash('sha1').update(x).digest('hex');","const sha=(x)=>{let h=5381;for(const c of x)h=((h*33)^c.charCodeAt(0))>>>0;return String(h).padStart(12,'0');};")
 ns=srv[srv.index("const MAX_PLAYERS"):srv.index("async function loadRoom")]
@@ -18,6 +20,7 @@ helpers=r'''
 const MODE_IDS = Object.keys(DECKS);
 const CARD_INDEX = {};
 for (const m of MODE_IDS) for (const c of DECKS[m]) CARD_INDEX[c.id] = { ...c, mode: m, type: TYPES[m] };
+const pvRandInt=(n)=>Math.floor(Math.random()*n);
 class HttpError extends Error { constructor(s,m){super(m);this.status=s;} }
 const fail=(s,m)=>{throw new HttpError(s,m);};
 function cleanText(s){return typeof s==='string'?s.trim().slice(0,280):'';}
@@ -40,7 +43,10 @@ function botAct(){
     if(!need)continue;
     botTimers[b.id]=setTimeout(()=>{botTimers[b.id]=null;try{
       const card=CARD_INDEX[st.card.id];let body;const n=card.en.options?card.en.options.length:0;
-      if(card.type==='pick'||card.type==='pick_guess'||card.type==='spotlight'||card.type==='pick_write')body={i:Math.floor(Math.random()*n)};
+      if(card.type==='rank')body={order:[0,1,2,3].sort(()=>Math.random()-.5)};
+      else if(card.type==='draft')body={opt:st.draft.offer[0]};
+      else if(card.type==='spotlight'&&st.variant==='risk'&&st.phase==='guess')body={i:Math.floor(Math.random()*n),c:1+Math.floor(Math.random()*3)};
+      else if(card.type==='pick'||card.type==='pick_guess'||card.type==='spotlight'||card.type==='pick_write')body={i:Math.floor(Math.random()*n)};
       else if(card.type==='yesno'||card.type==='nhie')body={v:Math.random()<.5?'yes':'no'};
       else if(card.type==='mlt')body={u:idsOf(ROOM)[Math.floor(Math.random()*idsOf(ROOM).length)]};
       else if(card.type==='meld'&&st.phase==='guess')body={n:Math.max(1,Math.min(10,st.target+Math.floor(Math.random()*5)-2))};
@@ -75,7 +81,7 @@ const mockFetch=async(url,opts={})=>{
   const ok=(d,s=200)=>new Response(JSON.stringify(d),{status:s});
   const err=(s,e)=>new Response(JSON.stringify({error:e}),{status:s});
   try{
-  if(path==='/api/meta')return ok({avatars:AVATARS,colors:COLORS,shelves:SHELVES,games:libraryGames()});
+  if(path==='/api/meta')return ok({avatars:AVATARS,colors:COLORS,shelves:SHELVES,games:libraryGames(),variants:Object.entries(VARIANTS).map(([id,v])=>({id,of:v.of,icon:v.icon,color:v.color,name:v.name,desc:v.desc,players:v.players,minHeat:0}))});
   const mk=(o)=>{ME=Object.assign({id:'me',name:'You',avatar:'🦊',color:'#ff6fa8',lang:'en',friendCode:'YOU123',photo:null,savedPhoto:null,usePhoto:true,username:null,email:null,hasAccount:false,admin:true},o);return ME;};
   const sync=()=>{ME.photo=ME.savedPhoto&&ME.usePhoto?ME.savedPhoto:null;return ME;};
   if(path==='/api/signup'){mk({name:String(body.name||'').trim()||'You',avatar:body.avatar,color:body.color,lang:body.lang,savedPhoto:body.photo||null,usePhoto:body.usePhoto!==false});return ok({token:'a'.repeat(64),user:sync()},201);}
@@ -130,6 +136,9 @@ const mockFetch=async(url,opts={})=>{
     else if(act==='pick'){st.picks=st.picks||{};st.picks.me=st.picks.me===body.mode?null:body.mode;}
     else if(act==='length')setLength(st,body);
     else if(act==='heat')setHeat(st,body,ROOM,'me',['bot','bot2']);
+    else if(act==='plan'){if(st.mode!=='draft'||st.phase!=='over')return err(409,'The plan is not finished yet');st.planLines=(body.lines||[]).slice(0,12).map(l=>cleanText(l).slice(0,200));st.keepAgree=[];}
+    else if(act==='keepPlan'){if(st.mode!=='draft'||st.phase!=='over')return err(409,'The plan is not finished yet');if(!st.keepSaved){const set=new Set(st.keepAgree||[]);if(body.agree===false)set.delete('me');else{set.add('me');set.add('bot');}st.keepAgree=[...set];
+      if(set.has('me')&&set.has('bot')&&ROOM.linkVerified){const pt=ME.lang==='pt';const lines=st.planLines?st.planLines.map(t=>({name:'',text:t})):draftLines(st,pt?'pt':'en',[]).map(l=>({name:l.title,text:l.label||'—'}));C.keep(cpl('bot'),'both',(pt?'Rascunho do Encontro · ':'Date Night Draft · ')+st.variant,lines,'draft:'+st.session.id);st.keepSaved=true;}}}
     else if(act==='heatVote')voteHeat(st,ROOM,'me',body.agree===true);
     else if(act==='surprise'){const mode=pickSurprise(st,ROOM);return ok({mode});}
     else if(act==='sips')setSips(st,body);

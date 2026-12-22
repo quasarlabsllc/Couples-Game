@@ -148,12 +148,13 @@ function setFrame(s, uid, id) {
   if (!s.owned.includes(id)) buy(s, id);
   s.frames[uid] = id;
 }
-function keep(s, by, q, lines) {
+function keep(s, by, q, lines, key) {
   const clean = (lines || []).slice(0, 8).map((l) => ({ name: String(l.name || '').slice(0, 40), text: String(l.text || '').trim().slice(0, 280) })).filter((l) => l.text);
   const qq = String(q || '').trim().slice(0, 200);
   if (!qq || !clean.length) throw err(400, 'Nothing to keep');
+  if (key && s.keeps.some((k) => k.key === key)) return; // one Keepsake per session, however many retries
   if (s.keeps.some((k) => k.q === qq && JSON.stringify(k.lines) === JSON.stringify(clean))) return;
-  s.keeps.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), by, q: qq, lines: clean });
+  s.keeps.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), by, q: qq, lines: clean, ...(key ? { key } : {}) });
   if (s.keeps.length > 300) s.keeps.pop();
 }
 function unkeep(s, id) { s.keeps = s.keeps.filter((k) => k.id !== id); }

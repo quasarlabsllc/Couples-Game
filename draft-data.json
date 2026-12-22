@@ -1,0 +1,1064 @@
+{
+"decisions": {
+"setting": {
+"en": "Setting",
+"pt": "Cenário",
+"together": [
+{
+"en": "Cozy living room with blankets",
+"pt": "Sala aconchegante com cobertores"
+},
+{
+"en": "Backyard or balcony under the sky",
+"pt": "Quintal ou varanda sob o céu"
+},
+{
+"en": "A quiet park bench or picnic spot",
+"pt": "Um banco tranquilo ou lugar de piquenique no parque"
+},
+{
+"en": "A rooftop or high viewpoint",
+"pt": "Um terraço ou mirante"
+},
+{
+"en": "A candlelit table at home",
+"pt": "Uma mesa à luz de velas em casa"
+},
+{
+"en": "A blanket fort in the bedroom",
+"pt": "Uma cabana de cobertores no quarto"
+},
+{
+"en": "The kitchen, aprons on",
+"pt": "A cozinha, de avental"
+},
+{
+"en": "A beach or lakeside spot",
+"pt": "Uma praia ou beira de lago"
+},
+{
+"en": "A small neighborhood café",
+"pt": "Um café pequeno do bairro"
+},
+{
+"en": "A garden or botanical park",
+"pt": "Um jardim ou parque botânico"
+},
+{
+"en": "A cozy corner bookshop",
+"pt": "Uma livraria aconchegante"
+},
+{
+"en": "Anywhere you can walk to together",
+"pt": "Qualquer lugar a pé juntos"
+}
+],
+"remote": [
+{
+"en": "Both on a video call, cameras on",
+"pt": "Os dois em chamada de vídeo, câmeras ligadas"
+},
+{
+"en": "Same playlist, separate sofas",
+"pt": "Mesma playlist, sofás separados"
+},
+{
+"en": "Each at your favorite window",
+"pt": "Cada um na sua janela favorita"
+},
+{
+"en": "A shared online game lobby",
+"pt": "Uma sala de jogo online compartilhada"
+},
+{
+"en": "Both in blanket forts on a call",
+"pt": "Os dois em cabanas de cobertores na chamada"
+},
+{
+"en": "Each at a candlelit table, call open",
+"pt": "Cada um numa mesa com velas, chamada aberta"
+},
+{
+"en": "Phone call while each takes a walk",
+"pt": "Ligação enquanto cada um caminha"
+},
+{
+"en": "A shared watch party room",
+"pt": "Uma sala de assistir junto"
+},
+{
+"en": "Voice notes back and forth all evening",
+"pt": "Áudios de um lado para o outro a noite toda"
+},
+{
+"en": "Each at your own balcony or yard",
+"pt": "Cada um na sua varanda ou quintal"
+},
+{
+"en": "Both in pajamas on a call",
+"pt": "Os dois de pijama na chamada"
+},
+{
+"en": "A shared document or board you both edit",
+"pt": "Um documento ou quadro que os dois editam"
+}
+]
+},
+"timing": {
+"en": "Timing",
+"pt": "Horário",
+"together": [
+{
+"en": "A slow Saturday afternoon",
+"pt": "Uma tarde de sábado sem pressa"
+},
+{
+"en": "Friday evening after work",
+"pt": "Sexta à noite depois do trabalho"
+},
+{
+"en": "Sunday morning",
+"pt": "Domingo de manhã"
+},
+{
+"en": "Sunset to late night",
+"pt": "Do pôr do sol até tarde"
+},
+{
+"en": "A weeknight, just two hours",
+"pt": "Uma noite de semana, só duas horas"
+},
+{
+"en": "Lunch break stretched out",
+"pt": "Um horário de almoço esticado"
+},
+{
+"en": "A whole day, no schedule",
+"pt": "Um dia inteiro, sem agenda"
+},
+{
+"en": "Early morning start",
+"pt": "Começar bem cedo"
+},
+{
+"en": "Golden hour",
+"pt": "A hora dourada"
+},
+{
+"en": "After dinner, no rush",
+"pt": "Depois do jantar, sem pressa"
+},
+{
+"en": "Saturday night",
+"pt": "Sábado à noite"
+},
+{
+"en": "Sunday afternoon",
+"pt": "Domingo à tarde"
+}
+],
+"remote": [
+{
+"en": "Friday evening, both free",
+"pt": "Sexta à noite, os dois livres"
+},
+{
+"en": "A slow Saturday afternoon",
+"pt": "Uma tarde de sábado sem pressa"
+},
+{
+"en": "Sunday morning call",
+"pt": "Chamada de domingo de manhã"
+},
+{
+"en": "Late evening after work",
+"pt": "Noite, depois do trabalho"
+},
+{
+"en": "A weeknight, just two hours",
+"pt": "Uma noite de semana, só duas horas"
+},
+{
+"en": "Lunch break stretched out",
+"pt": "Um horário de almoço esticado"
+},
+{
+"en": "A whole afternoon online",
+"pt": "Uma tarde inteira online"
+},
+{
+"en": "Early start, coffee on camera",
+"pt": "Começar cedo, café na câmera"
+},
+{
+"en": "Sunset in your own time zones",
+"pt": "Pôr do sol, cada um no seu fuso"
+},
+{
+"en": "After dinner, no rush",
+"pt": "Depois do jantar, sem pressa"
+},
+{
+"en": "Saturday night",
+"pt": "Sábado à noite"
+},
+{
+"en": "Sunday afternoon",
+"pt": "Domingo à tarde"
+}
+]
+},
+"food": {
+"en": "Food",
+"pt": "Comida",
+"together": [
+{
+"en": "Homemade pasta",
+"pt": "Macarrão caseiro"
+},
+{
+"en": "Tacos with all the toppings",
+"pt": "Tacos com todos os recheios"
+},
+{
+"en": "Takeout from a favorite place",
+"pt": "Delivery do lugar favorito"
+},
+{
+"en": "A big breakfast for dinner",
+"pt": "Café da manhã reforçado no jantar"
+},
+{
+"en": "Pizza from scratch",
+"pt": "Pizza feita do zero"
+},
+{
+"en": "A cheese and fruit board",
+"pt": "Uma tábua de queijos e frutas"
+},
+{
+"en": "Sushi rolls to build together",
+"pt": "Sushi para montar juntos"
+},
+{
+"en": "Soup and fresh bread",
+"pt": "Sopa e pão fresquinho"
+},
+{
+"en": "Burgers on the grill or pan",
+"pt": "Hambúrgueres na grelha ou frigideira"
+},
+{
+"en": "Dessert only, three kinds",
+"pt": "Só sobremesa, três tipos"
+},
+{
+"en": "Street-food snacks",
+"pt": "Petiscos de comida de rua"
+},
+{
+"en": "A new recipe neither has tried",
+"pt": "Uma receita nova que nenhum dos dois fez"
+}
+],
+"remote": [
+{
+"en": "Cook the same recipe on the call",
+"pt": "Cozinhar a mesma receita na chamada"
+},
+{
+"en": "Order each other's favorite meal",
+"pt": "Pedir a comida favorita um do outro"
+},
+{
+"en": "Each makes a breakfast-for-dinner",
+"pt": "Cada um faz café da manhã no jantar"
+},
+{
+"en": "Matching takeout, different cities",
+"pt": "Mesmo delivery, cidades diferentes"
+},
+{
+"en": "Bake the same dessert together",
+"pt": "Assar a mesma sobremesa juntos"
+},
+{
+"en": "Each builds a cheese and fruit board",
+"pt": "Cada um monta uma tábua de queijos e frutas"
+},
+{
+"en": "Homemade pizza race",
+"pt": "Corrida de pizza caseira"
+},
+{
+"en": "Hot chocolate and snacks",
+"pt": "Chocolate quente e petiscos"
+},
+{
+"en": "A snack swap: show and taste",
+"pt": "Troca de petiscos: mostrar e provar"
+},
+{
+"en": "Same cocktail or mocktail recipe",
+"pt": "Mesma receita de drinque ou bebida sem álcool"
+},
+{
+"en": "Pasta night, same sauce",
+"pt": "Noite de macarrão, mesmo molho"
+},
+{
+"en": "Surprise each other with a dish",
+"pt": "Surpreender um ao outro com um prato"
+}
+]
+},
+"activity": {
+"en": "Activity",
+"pt": "Atividade",
+"together": [
+{
+"en": "A long walk and talk",
+"pt": "Uma caminhada longa conversando"
+},
+{
+"en": "Board or card games",
+"pt": "Jogos de tabuleiro ou cartas"
+},
+{
+"en": "Cook something together",
+"pt": "Cozinhar algo juntos"
+},
+{
+"en": "A puzzle or building set",
+"pt": "Um quebra-cabeça ou kit de montar"
+},
+{
+"en": "Stargazing",
+"pt": "Observar as estrelas"
+},
+{
+"en": "A mini photo walk",
+"pt": "Um mini passeio fotográfico"
+},
+{
+"en": "Dance in the living room",
+"pt": "Dançar na sala"
+},
+{
+"en": "Paint or draw each other",
+"pt": "Pintar ou desenhar um ao outro"
+},
+{
+"en": "A themed movie night",
+"pt": "Uma noite de cinema temática"
+},
+{
+"en": "Write a bucket list for the year",
+"pt": "Escrever uma lista de desejos do ano"
+},
+{
+"en": "A friendly mini tournament",
+"pt": "Um mini torneio amistoso"
+},
+{
+"en": "Plant something together",
+"pt": "Plantar algo juntos"
+}
+],
+"remote": [
+{
+"en": "A co-op video game",
+"pt": "Um videogame cooperativo"
+},
+{
+"en": "An online board or card game",
+"pt": "Um jogo de tabuleiro ou cartas online"
+},
+{
+"en": "A synced movie or show",
+"pt": "Um filme ou série sincronizado"
+},
+{
+"en": "Trivia or quiz night",
+"pt": "Noite de perguntas e respostas"
+},
+{
+"en": "Draw each other from the screen",
+"pt": "Desenhar um ao outro pela tela"
+},
+{
+"en": "Plan a future trip together",
+"pt": "Planejar uma viagem futura juntos"
+},
+{
+"en": "Write a bucket list for the year",
+"pt": "Escrever uma lista de desejos do ano"
+},
+{
+"en": "Virtual museum or city tour",
+"pt": "Tour virtual por um museu ou cidade"
+},
+{
+"en": "Teach each other something new",
+"pt": "Ensinar algo novo um ao outro"
+},
+{
+"en": "Play 20 questions",
+"pt": "Jogar 20 perguntas"
+},
+{
+"en": "A shared photo album walk-through",
+"pt": "Rever um álbum de fotos juntos"
+},
+{
+"en": "Karaoke over the call",
+"pt": "Karaokê pela chamada"
+}
+]
+},
+"soundtrack": {
+"en": "Soundtrack",
+"pt": "Trilha sonora",
+"together": [
+{
+"en": "Our shared playlist",
+"pt": "Nossa playlist compartilhada"
+},
+{
+"en": "Soft acoustic covers",
+"pt": "Covers acústicos suaves"
+},
+{
+"en": "Old favorites from our early days",
+"pt": "Músicas antigas do começo da gente"
+},
+{
+"en": "Movie soundtracks",
+"pt": "Trilhas de filmes"
+},
+{
+"en": "Instrumental jazz",
+"pt": "Jazz instrumental"
+},
+{
+"en": "Whatever the radio plays",
+"pt": "O que tocar no rádio"
+},
+{
+"en": "Dance hits",
+"pt": "Sucessos para dançar"
+},
+{
+"en": "Lo-fi beats",
+"pt": "Batidas lo-fi"
+},
+{
+"en": "Songs from each other's childhood",
+"pt": "Músicas da infância de cada um"
+},
+{
+"en": "Songs from our favorite trip",
+"pt": "Músicas da nossa viagem favorita"
+},
+{
+"en": "Nature sounds and quiet",
+"pt": "Sons da natureza e silêncio"
+},
+{
+"en": "A playlist we build as we go",
+"pt": "Uma playlist que montamos durante a noite"
+}
+],
+"remote": [
+{
+"en": "A shared live playlist",
+"pt": "Uma playlist compartilhada ao vivo"
+},
+{
+"en": "Same song, same second, press play",
+"pt": "Mesma música, mesmo segundo, apertar play"
+},
+{
+"en": "Take turns picking songs",
+"pt": "Escolher músicas em turnos"
+},
+{
+"en": "Soft acoustic covers",
+"pt": "Covers acústicos suaves"
+},
+{
+"en": "Songs from each other's childhood",
+"pt": "Músicas da infância de cada um"
+},
+{
+"en": "Movie soundtracks",
+"pt": "Trilhas de filmes"
+},
+{
+"en": "Lo-fi beats",
+"pt": "Batidas lo-fi"
+},
+{
+"en": "Old favorites from our early days",
+"pt": "Músicas antigas do começo da gente"
+},
+{
+"en": "Instrumental jazz",
+"pt": "Jazz instrumental"
+},
+{
+"en": "Each picks three songs for the other",
+"pt": "Cada um escolhe três músicas para o outro"
+},
+{
+"en": "Dance hits",
+"pt": "Sucessos para dançar"
+},
+{
+"en": "Silence and just talking",
+"pt": "Silêncio e só conversar"
+}
+]
+},
+"surprise": {
+"en": "Small surprise",
+"pt": "Pequena surpresa",
+"together": [
+{
+"en": "A handwritten note under the plate",
+"pt": "Um bilhete à mão embaixo do prato"
+},
+{
+"en": "One flower or a tiny plant",
+"pt": "Uma flor ou uma plantinha"
+},
+{
+"en": "A favorite snack hidden away",
+"pt": "Um petisco favorito escondido"
+},
+{
+"en": "A photo printed from a memory",
+"pt": "Uma foto impressa de uma lembrança"
+},
+{
+"en": "A small playlist made just for tonight",
+"pt": "Uma playlist feita só para hoje"
+},
+{
+"en": "A tiny gift from a dollar store",
+"pt": "Um mimo pequeno de loja barata"
+},
+{
+"en": "A sweet message on the mirror",
+"pt": "Uma mensagem carinhosa no espelho"
+},
+{
+"en": "A coupon for a future favor",
+"pt": "Um vale para um favor futuro"
+},
+{
+"en": "A drawing or doodle",
+"pt": "Um desenho ou rabisco"
+},
+{
+"en": "A candle with a scent you love",
+"pt": "Uma vela com um cheiro que você ama"
+},
+{
+"en": "A mini scavenger hunt",
+"pt": "Uma mini caça ao tesouro"
+},
+{
+"en": "A song dedicated to you, played live",
+"pt": "Uma música dedicada a você, ao vivo"
+}
+],
+"remote": [
+{
+"en": "A voice note sent mid-evening",
+"pt": "Um áudio enviado no meio da noite"
+},
+{
+"en": "A package or card arriving later",
+"pt": "Um pacote ou cartão chegando depois"
+},
+{
+"en": "A favorite snack delivered",
+"pt": "Um petisco favorito entregue em casa"
+},
+{
+"en": "A slideshow of our best photos",
+"pt": "Uma apresentação com nossas melhores fotos"
+},
+{
+"en": "A short video message",
+"pt": "Uma mensagem em vídeo curta"
+},
+{
+"en": "A song dedicated to you",
+"pt": "Uma música dedicada a você"
+},
+{
+"en": "A handwritten note photographed",
+"pt": "Um bilhete à mão fotografado"
+},
+{
+"en": "A digital coupon for a future favor",
+"pt": "Um vale digital para um favor futuro"
+},
+{
+"en": "A drawing or doodle",
+"pt": "Um desenho ou rabisco"
+},
+{
+"en": "A playlist made just for tonight",
+"pt": "Uma playlist feita só para hoje"
+},
+{
+"en": "A poem or short story",
+"pt": "Um poema ou conto curto"
+},
+{
+"en": "A mini quiz about us",
+"pt": "Um mini quiz sobre nós"
+}
+]
+},
+"budget": {
+"en": "Budget",
+"pt": "Orçamento",
+"together": [
+{
+"en": "Free: everything from home",
+"pt": "De graça: tudo o que temos em casa"
+},
+{
+"en": "Under twenty: small treats only",
+"pt": "Até vinte: só pequenos mimos"
+},
+{
+"en": "A normal night out budget",
+"pt": "Orçamento de um passeio normal"
+},
+{
+"en": "One splurge, the rest free",
+"pt": "Um luxo, o resto de graça"
+},
+{
+"en": "Split evenly, no stress",
+"pt": "Dividir igualmente, sem estresse"
+},
+{
+"en": "Each brings one thing",
+"pt": "Cada um traz uma coisa"
+},
+{
+"en": "Whoever's turn pays",
+"pt": "Paga quem estiver na vez"
+},
+{
+"en": "A set amount in an envelope",
+"pt": "Um valor fixo num envelope"
+},
+{
+"en": "Thrift and DIY only",
+"pt": "Só garimpo e faça-você-mesmo"
+},
+{
+"en": "Use a gift card or coupon",
+"pt": "Usar um vale-presente ou cupom"
+},
+{
+"en": "Pay with saved-up points",
+"pt": "Pagar com pontos acumulados"
+},
+{
+"en": "Pick the budget by coin flip",
+"pt": "Escolher o orçamento no cara ou coroa"
+}
+],
+"remote": [
+{
+"en": "Free: everything we already have",
+"pt": "De graça: tudo o que já temos"
+},
+{
+"en": "Under twenty each",
+"pt": "Até vinte para cada um"
+},
+{
+"en": "Split a delivery order",
+"pt": "Dividir um pedido de delivery"
+},
+{
+"en": "One small splurge each",
+"pt": "Um pequeno luxo para cada um"
+},
+{
+"en": "Each covers their own food",
+"pt": "Cada um paga a própria comida"
+},
+{
+"en": "A set amount in an envelope",
+"pt": "Um valor fixo num envelope"
+},
+{
+"en": "Whoever's turn pays",
+"pt": "Paga quem estiver na vez"
+},
+{
+"en": "Use a gift card or coupon",
+"pt": "Usar um vale-presente ou cupom"
+},
+{
+"en": "DIY only, no spending",
+"pt": "Só faça-você-mesmo, sem gastar"
+},
+{
+"en": "Pay with saved-up points",
+"pt": "Pagar com pontos acumulados"
+},
+{
+"en": "Send each other a small treat",
+"pt": "Mandar um mimo pequeno um ao outro"
+},
+{
+"en": "Pick the budget by coin flip",
+"pt": "Escolher o orçamento no cara ou coroa"
+}
+]
+},
+"backup": {
+"en": "Backup plan",
+"pt": "Plano B",
+"together": [
+{
+"en": "Movie night on the couch",
+"pt": "Noite de filme no sofá"
+},
+{
+"en": "Order in and play a game",
+"pt": "Pedir comida e jogar"
+},
+{
+"en": "Move everything indoors",
+"pt": "Levar tudo para dentro de casa"
+},
+{
+"en": "Take a long walk instead",
+"pt": "Dar uma longa caminhada"
+},
+{
+"en": "Cook something simple",
+"pt": "Cozinhar algo simples"
+},
+{
+"en": "Cozy blanket fort",
+"pt": "Cabana de cobertores"
+},
+{
+"en": "Reschedule for tomorrow",
+"pt": "Remarcar para amanhã"
+},
+{
+"en": "Breakfast for dinner",
+"pt": "Café da manhã no jantar"
+},
+{
+"en": "Bake cookies",
+"pt": "Assar biscoitos"
+},
+{
+"en": "Look through old photos",
+"pt": "Ver fotos antigas"
+},
+{
+"en": "A quiet evening of reading side by side",
+"pt": "Uma noite de leitura lado a lado"
+},
+{
+"en": "Dance in the kitchen",
+"pt": "Dançar na cozinha"
+}
+],
+"remote": [
+{
+"en": "Call back in an hour",
+"pt": "Ligar de volta em uma hora"
+},
+{
+"en": "Switch to a voice call only",
+"pt": "Passar para só ligação de voz"
+},
+{
+"en": "Watch a show in sync",
+"pt": "Assistir a uma série em sincronia"
+},
+{
+"en": "Play a simple word game",
+"pt": "Jogar um jogo de palavras simples"
+},
+{
+"en": "Send voice notes instead",
+"pt": "Mandar áudios no lugar"
+},
+{
+"en": "Reschedule for tomorrow",
+"pt": "Remarcar para amanhã"
+},
+{
+"en": "Read the same chapter aloud",
+"pt": "Ler o mesmo capítulo em voz alta"
+},
+{
+"en": "Just talk about the day",
+"pt": "Só conversar sobre o dia"
+},
+{
+"en": "Watch the sunset on camera",
+"pt": "Ver o pôr do sol na câmera"
+},
+{
+"en": "Share old photos",
+"pt": "Compartilhar fotos antigas"
+},
+{
+"en": "Play 20 questions",
+"pt": "Jogar 20 perguntas"
+},
+{
+"en": "Listen to an album together",
+"pt": "Ouvir um álbum juntos"
+}
+]
+},
+"ending": {
+"en": "Ending",
+"pt": "Final",
+"together": [
+{
+"en": "Slow dance in the kitchen",
+"pt": "Dança lenta na cozinha"
+},
+{
+"en": "Stargaze for ten minutes",
+"pt": "Observar as estrelas por dez minutos"
+},
+{
+"en": "Share one thing you loved tonight",
+"pt": "Contar uma coisa que amou hoje"
+},
+{
+"en": "A long hug and no phones",
+"pt": "Um abraço longo, sem celular"
+},
+{
+"en": "Dessert and a favorite show",
+"pt": "Sobremesa e uma série favorita"
+},
+{
+"en": "A short walk around the block",
+"pt": "Uma volta curta no quarteirão"
+},
+{
+"en": "Write each other a line",
+"pt": "Escrever uma frase um para o outro"
+},
+{
+"en": "Tidy up together to music",
+"pt": "Arrumar tudo juntos ao som de música"
+},
+{
+"en": "A toast with tea or juice",
+"pt": "Um brinde com chá ou suco"
+},
+{
+"en": "Plan the next date before bed",
+"pt": "Planejar o próximo encontro antes de dormir"
+},
+{
+"en": "Take a photo together",
+"pt": "Tirar uma foto juntos"
+},
+{
+"en": "Sit quietly, hands held",
+"pt": "Ficar em silêncio de mãos dadas"
+}
+],
+"remote": [
+{
+"en": "Say one thing you loved tonight",
+"pt": "Dizer uma coisa que amou hoje"
+},
+{
+"en": "A goodnight voice note",
+"pt": "Um áudio de boa noite"
+},
+{
+"en": "Fall asleep with the call open",
+"pt": "Dormir com a chamada aberta"
+},
+{
+"en": "Plan the next date before hanging up",
+"pt": "Planejar o próximo encontro antes de desligar"
+},
+{
+"en": "Blow a kiss to the camera",
+"pt": "Mandar um beijo para a câmera"
+},
+{
+"en": "Write each other a line",
+"pt": "Escrever uma frase um para o outro"
+},
+{
+"en": "Screenshot the call as a memory",
+"pt": "Tirar um print da chamada como lembrança"
+},
+{
+"en": "Send a goodnight playlist",
+"pt": "Mandar uma playlist de boa noite"
+},
+{
+"en": "A toast with tea or juice",
+"pt": "Um brinde com chá ou suco"
+},
+{
+"en": "Share tomorrow's first plan",
+"pt": "Contar o primeiro plano de amanhã"
+},
+{
+"en": "Count down and hang up together",
+"pt": "Contar até três e desligar juntos"
+},
+{
+"en": "Sit quietly, still connected",
+"pt": "Ficar em silêncio, ainda conectados"
+}
+]
+},
+"keepsake": {
+"en": "Keepsake to make",
+"pt": "Lembrança para guardar",
+"together": [
+{
+"en": "A photo of us, printed",
+"pt": "Uma foto nossa, impressa"
+},
+{
+"en": "A ticket or receipt in a jar",
+"pt": "Um ingresso ou recibo num pote"
+},
+{
+"en": "A pressed flower or leaf",
+"pt": "Uma flor ou folha prensada"
+},
+{
+"en": "A short note to open next year",
+"pt": "Um bilhete para abrir no ano que vem"
+},
+{
+"en": "A drawing of the night",
+"pt": "Um desenho da noite"
+},
+{
+"en": "A song added to our playlist",
+"pt": "Uma música nova na nossa playlist"
+},
+{
+"en": "A small candle we only light on dates",
+"pt": "Uma velinha que só acendemos em encontros"
+},
+{
+"en": "A recipe card from tonight",
+"pt": "Um cartão com a receita de hoje"
+},
+{
+"en": "A shared journal entry",
+"pt": "Uma página no diário a dois"
+},
+{
+"en": "A voice recording of a laugh",
+"pt": "Uma gravação de uma risada"
+},
+{
+"en": "A doodle on the fridge",
+"pt": "Um rabisco na geladeira"
+},
+{
+"en": "A tiny object from the evening",
+"pt": "Um objetinho da noite"
+}
+],
+"remote": [
+{
+"en": "A shared photo album entry",
+"pt": "Uma entrada num álbum de fotos compartilhado"
+},
+{
+"en": "A screenshot of the call",
+"pt": "Um print da chamada"
+},
+{
+"en": "A song added to our playlist",
+"pt": "Uma música nova na nossa playlist"
+},
+{
+"en": "A short note to open next year",
+"pt": "Um bilhete para abrir no ano que vem"
+},
+{
+"en": "A shared journal entry",
+"pt": "Uma página no diário a dois"
+},
+{
+"en": "A voice recording of a laugh",
+"pt": "Uma gravação de uma risada"
+},
+{
+"en": "A recipe card from tonight",
+"pt": "Um cartão com a receita de hoje"
+},
+{
+"en": "A drawing of the night",
+"pt": "Um desenho da noite"
+},
+{
+"en": "A shared memory list",
+"pt": "Uma lista de lembranças compartilhada"
+},
+{
+"en": "A short video clip",
+"pt": "Um vídeo curto"
+},
+{
+"en": "A one-line summary of the night",
+"pt": "Um resumo de uma linha da noite"
+},
+{
+"en": "A bookmark of a favorite moment",
+"pt": "Um marcador de um momento favorito"
+}
+]
+}
+},
+"standard": [
+"setting",
+"food",
+"activity",
+"soundtrack",
+"surprise",
+"ending"
+],
+"extended": [
+"setting",
+"timing",
+"food",
+"activity",
+"soundtrack",
+"surprise",
+"budget",
+"backup",
+"ending",
+"keepsake"
+]
+}
