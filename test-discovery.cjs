@@ -58,6 +58,17 @@ const rejects=async(l,fn,st)=>{try{await fn();fail++;console.log('FAIL',l,'(expe
  await call(A.tok,'POST',`/api/rooms/${R}/heat`,{heat:1});await call(P[2].tok,'POST','/api/rooms/join',{code:R});v=await view(A,R);
  ok('a new player joining clears a pending proposal',!v.heatVote&&v.heat===0);
  await rejects('a stranger cannot vote',()=>call(P[7].tok,'POST',`/api/rooms/${R}/heatVote`,{agree:true}),403);
+ console.log('--- host can remove an away player');
+ const H=(await call(A.tok,'POST','/api/rooms',{audience:'friends'})).code;
+ for(const u of [P[1],P[2]])await call(u.tok,'POST','/api/rooms/join',{code:H});
+ await call(A.tok,'POST',`/api/rooms/${H}/heat`,{heat:1});await call(P[1].tok,'POST',`/api/rooms/${H}/heatVote`,{agree:true});
+ v=await view(A,H);ok('one player away: the heat request is stuck at Sweet',v.heat===0&&v.heatVote&&v.heatVote.yes.length===2);
+ await rejects('only the host can remove someone',()=>call(P[1].tok,'POST',`/api/rooms/${H}/remove`,{userId:P[2].id}),403);
+ await rejects('the host cannot remove themselves',()=>call(A.tok,'POST',`/api/rooms/${H}/remove`,{userId:A.id}),400);
+ await call(A.tok,'POST',`/api/rooms/${H}/remove`,{userId:P[2].id});v=await view(A,H);
+ ok('removing the away player lets the agreed heat go through',v.players.length===2&&v.heat===1&&!v.heatVote,[v.players.length,v.heat]);
+ await rejects('the removed player no longer has access',()=>view(P[2],H),403);
+ await call(P[2].tok,'POST','/api/rooms/join',{code:H});ok('they can rejoin with the code',(await view(P[2],H)).players.length===3);
  console.log('--- limits are shown from one definition');
  const g=Object.fromEntries(meta.games.map(x=>[x.id,x]));
  ok('library meta carries player limits for every game',meta.games.every(x=>Array.isArray(x.players)||x.players===undefined));

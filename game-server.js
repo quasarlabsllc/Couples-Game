@@ -1551,6 +1551,26 @@ async function handleApi(req, res, url) {
         await withRoom(code, me.id, (state, room, uid) => { hostOnly(room, uid); setHeat(state, body, room, uid, bots); });
         return send(res, 200, { ok: true });
       }
+      if (action === 'remove') {
+        // The host can remove an away or disruptive player between games. Their seat, picks and any heat request go with them.
+        const body = await readJson(req);
+        await withRoom(code, me.id, (state, room, uid) => {
+          hostOnly(room, uid);
+          if (state.mode) fail(409, 'Go back to the lobby first');
+          const ids = idsOf(room);
+          if (body.userId === uid || !ids.includes(body.userId)) fail(400, 'Pick another player');
+          state.players = ids.filter((id) => id !== body.userId);
+          delete state.scores[body.userId];
+          state.picks = Object.fromEntries(Object.entries(state.picks || {}).filter(([k]) => k !== body.userId));
+          state.session = null;
+          if (room.p2 === body.userId) room.p2 = state.players.find((id) => id !== room.p1) || null;
+          // If everyone left in the room had already agreed to the heat request, it goes through now.
+          const v = state.heatVote;
+          if (v && state.players.every((id) => v.yes.includes(id))) { state.heat = v.to; }
+          state.heatVote = null;
+        });
+        return send(res, 200, { ok: true });
+      }
       if (action === 'heatVote') {
         const body = await readJson(req);
         await withRoom(code, me.id, (state, room, uid) => { voteHeat(state, room, uid, body.agree === true); });

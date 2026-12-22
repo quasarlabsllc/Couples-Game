@@ -20,3 +20,7 @@ Redeploy the previous commit. Nothing was migrated.
 ## Known limits
 - Recently Played is per room, not per account.
 - With bots in the room, heat proposals count bots as agreeing (test accounts only).
+
+## Host can remove a player
+
+If someone is away or disruptive, the host can tap ✕ next to them in the lobby (between games). The server route is `POST /api/rooms/:code/remove {userId}`: host only, not yourself, not during a game. Their seat is freed and any pending heat request is recalculated for the people still there (if all of them had already agreed, the heat goes up). The removed player can rejoin with the room code. No schema change.
