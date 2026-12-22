@@ -35,7 +35,7 @@ for (const [audience, modes] of Object.entries(SHELVES)) for (const mode of mode
   for(let heat = GAMES[mode].minHeat || 0; heat <= 2; heat++) for(const extended of [false,true]) {
     const count = expected[mode][+extended], seen = new Set();
     const players = ['a','b','c','d'].slice(0,GAMES[mode].players?.[0] || 2).map(id=>({id,name:id}));
-    const room = {p1:'a',p2:'b',state:newState('a','b')};
+    const room = {p1:'a',p2:'b',linkVerified:true,state:newState('a','b')};
     room.state.players = players.map(p=>p.id);
     Object.assign(room.state,{audience,heat});
     setLength(room.state,{extended});
@@ -67,8 +67,9 @@ for (const [audience, modes] of Object.entries(SHELVES)) for (const mode of mode
   }
 }
 for(const count of [2,3,4]) {
- const room={p1:'a',state:newState('a','b')};
+ const room={p1:'a',linkVerified:true,state:newState('a','b')};
  room.state.players=['a','b','c','d'].slice(0,count);
+ room.state.audience=count===2?'couple':'friends';
  startMode(room.state,room,{mode:'guess'});
  assert.equal(room.state.sessionLimit,count===2?16:15);
 }

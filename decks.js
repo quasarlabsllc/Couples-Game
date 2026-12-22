@@ -35,6 +35,30 @@ const SHELVES = {
   couple: ['truths', 'meld', 'deep', 'guess', 'ttl', 'wyr', 'mlt', 'nhie', 'spill'],
   friends: ['funny', 'mlt', 'who', 'nhie', 'wyr', 'spill', 'meld', 'ttl', 'guess'],
 };
+// One definition per title: which contexts can play it, how many players, and which heat levels exist.
+// The server, lobby, library and recommendations all read these, so they cannot disagree.
+const MAX_ROOM = 8;
+for (const [id, g] of Object.entries(GAMES)) {
+  g.contexts = ['couple', 'friends'].filter((c) => SHELVES[c].includes(id));
+  g.min = g.players ? g.players[0] : 2;
+  g.max = g.players ? g.players[1] : MAX_ROOM;
+  g.heats = [0, 1, 2].filter((h) => h >= (g.minHeat || 0));
+}
+// Can this title start with this audience and roster? Couples needs exactly two players with a verified partner link.
+function eligibility(id, { audience, count, linked }) {
+  const g = GAMES[id];
+  if (!g) return { ok: false, code: 'unknown', message: 'Unknown game' };
+  const ctx = audience === 'friends' ? 'friends' : 'couple';
+  if (!g.contexts.includes(ctx)) return { ok: false, code: 'audience', message: `${g.name.en} is not available for ${ctx === 'friends' ? 'friends' : 'couples'}` };
+  if (ctx === 'couple') {
+    if (count !== 2) return { ok: false, code: 'count', message: 'Couples games are for exactly two linked partners' };
+    if (!linked) return { ok: false, code: 'link', message: 'Link with your partner to play Couples games, or play as friends' };
+    return { ok: true };
+  }
+  if (count < g.min) return { ok: false, code: 'count_min', message: `${g.name.en} needs at least ${g.min} players` };
+  if (count > g.max) return { ok: false, code: 'count_max', message: `${g.name.en} is for up to ${g.max} players` };
+  return { ok: true };
+}
 // games with a sips rule
 const SIPS_GAMES = ['wyr', 'nhie', 'mlt', 'guess', 'spill', 'ttl', 'meld', 'funny'];
 
@@ -68,4 +92,4 @@ const LABELS = {
 const AVATARS = ['🦊', '🐻', '🐰', '🐱', '🐶', '🦉', '🐼', '🦝', '🐕', '🐙', '🦄', '🌻', '🌙', '⭐', '💜', '🔥'];
 const COLORS = ['#ff6fa8', '#8b7bff', '#5ee0a0', '#ffb84d', '#4dc3ff', '#ff8a65'];
 
-module.exports = { DECKS, TYPES, GAMES, SHELVES, SIPS_GAMES, LABELS, AVATARS, COLORS };
+module.exports = { DECKS, TYPES, GAMES, SHELVES, SIPS_GAMES, LABELS, AVATARS, COLORS, MAX_ROOM, eligibility };

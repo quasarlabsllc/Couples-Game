@@ -266,7 +266,8 @@ const UI = {
     choosePhoto: 'Upload photo', removePhoto: 'Remove', orEmoji: 'or pick an emoji', color: 'Color', language: 'Language',
     yourCode: 'Your friend code', addFriend: 'Add a friend', codePlaceholder: 'Friend code', add: 'Add',
     requests: 'Friend requests', accept: 'Accept', decline: 'Decline', friends: 'Friends',
-    noFriends: 'No friends yet. Share your code to play together.', play: 'Play', rooms: 'Your rooms',
+    noFriends: 'No friends yet. Share your code to play together.', play: 'Play', playAsFriends: 'Play as friends', rooms: 'Your rooms',
+    linkTitle: 'Link with your partner', linkIntro: 'Both of you confirm. Couples games, shared Sparks and your home unlock only for a confirmed pair. You can always play with friends without linking.', linkConfirm: 'Confirm', linkWaiting: 'Waiting for them to confirm', linkIncoming: 'Wants to link with you', linkOutgoing: 'Waiting', linkPlayedBefore: 'You played together before', linkThisIsMe: 'Confirm as my partner', linkPickFriend: 'Choose your partner', linkAsk: 'Send request', linkSent: 'Request sent', linkUnlink: 'Unlink', linkUnlinkBody: 'You keep everything you earned. Shared access stops until you both link again.',
     joinRoom: 'Join a room', roomCode: 'Room code', join: 'Join', newRoom: 'Start a new room', open: 'Open', noRooms: 'No rooms yet.',
     waitJoin: 'Waiting for the other player to join', shareCode: 'Share this code with them', copy: 'Copy code', copied: 'Copied',
     pickGame: 'Pick a game', whoPlays: "Who's playing?", partners: 'Couples 💞', friendsAud: 'Party 🎉', audHintC: 'Games for two, near or far.', audHintF: 'Games for friends, 2 to 8 players.', sweet: 'Sweet', spicy: 'Spicy 🌶', spiceHint: 'Spicy adds flirty prompts. Turn it off when friends play.',
@@ -325,7 +326,8 @@ const UI = {
     choosePhoto: 'Enviar foto', removePhoto: 'Remover', orEmoji: 'ou escolha um emoji', color: 'Cor', language: 'Idioma',
     yourCode: 'Seu código de amizade', addFriend: 'Adicionar amigo', codePlaceholder: 'Código de amizade', add: 'Adicionar',
     requests: 'Pedidos de amizade', accept: 'Aceitar', decline: 'Recusar', friends: 'Amigos',
-    noFriends: 'Nenhum amigo ainda. Compartilhe seu código para jogarem juntos.', play: 'Jogar', rooms: 'Suas salas',
+    noFriends: 'Nenhum amigo ainda. Compartilhe seu código para jogarem juntos.', play: 'Jogar', playAsFriends: 'Jogar como amigos', rooms: 'Suas salas',
+    linkTitle: 'Vincule-se ao seu parceiro', linkIntro: 'Os dois confirmam. Os jogos de casal, as Faíscas compartilhadas e a casa só abrem para um par confirmado. Você sempre pode jogar com amigos sem vincular.', linkConfirm: 'Confirmar', linkWaiting: 'Aguardando a confirmação', linkIncoming: 'Quer se vincular a você', linkOutgoing: 'Aguardando', linkPlayedBefore: 'Vocês já jogaram juntos', linkThisIsMe: 'Confirmar como meu parceiro', linkPickFriend: 'Escolha seu parceiro', linkAsk: 'Enviar pedido', linkSent: 'Pedido enviado', linkUnlink: 'Desvincular', linkUnlinkBody: 'Você mantém tudo que conquistou. O acesso compartilhado para até vocês se vincularem de novo.',
     joinRoom: 'Entrar numa sala', roomCode: 'Código da sala', join: 'Entrar', newRoom: 'Criar nova sala', open: 'Abrir', noRooms: 'Nenhuma sala ainda.',
     waitJoin: 'Esperando a outra pessoa entrar', shareCode: 'Compartilhe este código', copy: 'Copiar código', copied: 'Copiado',
     pickGame: 'Escolha um jogo', whoPlays: 'Quem está jogando?', partners: 'Casal 💞', friendsAud: 'Festa 🎉', audHintC: 'Jogos para dois, perto ou longe.', audHintF: 'Jogos para amigos, de 2 a 8 jogadores.', sweet: 'Fofo', spicy: 'Ousado 🌶', spiceHint: 'Ousado adiciona perguntas provocantes. Desligue quando amigos jogarem.',
@@ -824,15 +826,30 @@ function updateLibrary(el) {
   app.querySelectorAll('.entry').forEach(d=>{ d.open = open.includes(d.dataset.game); });
   app.querySelector(`[data-act="${el.dataset.act}"][data-v="${el.dataset.v}"]`)?.focus({preventScroll:true});
 }
-function partner() { const f = S.friends || []; return f.find((p) => p.id === localStorage.getItem('cg_partner')) || f[0] || null; }
+// Your partner is the person you are confirmed-linked with. Never a guess from the friends list.
+function partner() { return (S.link && S.link.link && S.link.link.partner) || null; }
 async function loadCouple() {
   const p = partner(); if (!p) { S.couple = null; return null; }
   const r = await api('GET', '/api/couple?with=' + encodeURIComponent(p.id));
   S.couple = r.couple; S.frames = r.couple.frames; return r.couple;
 }
+function linkCardHtml() {
+  const L = S.link, f = S.friends || [];
+  if (!L) return `<div class="card muted center">…</div>`;
+  const person = (p) => `${avatar(p)}<div class="grow"><b>${esc(p.name)}</b><div class="muted">${p.username ? '@' + esc(p.username) : t('yourCode').toLowerCase() + ' ' + esc(p.friendCode || '')}</div></div>`;
+  const incoming = L.incoming.map((x) => `<div class="card row">${person(x.partner)}<button class="sm" data-act="linkAccept" data-id="${x.partner.id}">${t('linkConfirm')}</button><button class="ghost sm" data-act="linkDecline" data-id="${x.partner.id}">✕</button></div>`).join('');
+  const outgoing = L.outgoing.map((x) => `<div class="card row">${person(x.partner)}<span class="muted">${t('linkWaiting')}</span><button class="ghost sm" data-act="linkDecline" data-id="${x.partner.id}">✕</button></div>`).join('');
+  const busy = new Set([...L.incoming, ...L.outgoing].map((x) => x.partner.id));
+  const sug = L.suggestions.filter((x) => !busy.has(x.partner.id)).map((x) => `<div class="card row">${person(x.partner)}<button class="sm" data-act="linkRequest" data-id="${x.partner.id}">${t('linkThisIsMe')}</button></div>`).join('');
+  const pick = f.filter((p) => !busy.has(p.id) && !L.suggestions.some((x) => x.partner.id === p.id)).map((p) => `<div class="card row">${person(p)}<button class="alt sm" data-act="linkRequest" data-id="${p.id}">${t('linkAsk')}</button></div>`).join('');
+  return `<div class="card hero center"><div style="font-size:40px">💌</div><b>${t('linkTitle')}</b><p class="muted">${t('linkIntro')}</p></div>
+    ${incoming ? `<div class="sectionTitle">${t('linkIncoming')}</div>${incoming}` : ''}${outgoing ? `<div class="sectionTitle">${t('linkOutgoing')}</div>${outgoing}` : ''}
+    ${sug ? `<div class="sectionTitle">${t('linkPlayedBefore')}</div>${sug}` : ''}
+    ${pick ? `<div class="sectionTitle">${t('linkPickFriend')}</div>${pick}` : (!incoming && !outgoing && !sug ? `<p class="muted center">${t('addPartnerBelow')}</p>` : '')}`;
+}
 function coupleHtml() {
-  const p = partner(), f = S.friends || [];
-  if (!p) return `<div class="card hero center"><div style="font-size:40px">💌</div><p>${t('noPartner')}</p><p class="muted">${t('addPartnerBelow')}</p></div>`;
+  const p = partner();
+  if (!p) return linkCardHtml();
   const c = S.couple; if (!c) return `<div class="card muted center">…</div>`;
   const d = c.daily;
   let daily;
@@ -841,9 +858,8 @@ function coupleHtml() {
   else daily = `<div class="bub"><small>${t('yourAns')}</small>${esc(d.mine)}</div><div class="bub"><small>${esc(p.name)}</small>${esc(d.theirs)}</div>
     <div class="row" style="margin-top:10px"><span class="muted grow">${c.doneToday ? t('dailyDone') : ''}</span><button class="alt sm" data-act="keepDaily">${t('keepIt')}</button></div>`;
   return `<div class="card hero">
-      ${f.length > 1 ? `<div class="pchips">${f.map((x) => `<button class="pchip ${x.id === p.id ? 'on' : ''}" data-act="pickPartner" data-id="${x.id}">${avatar(x, 'sm')}${esc(x.name)}</button>`).join('')}</div>` : ''}
       <div class="duo">${avatar(S.me, 'lg')}<span class="heart">💞</span>${avatar(p, 'lg')}</div>
-      <div class="center"><b>${t('youAnd', { name: esc(p.name) })}</b></div>
+      <div class="center"><b>${t('youAnd', { name: esc(p.name) })}</b> <button class="linkbtn" data-act="linkUnlink">${t('linkUnlink')}</button></div>
       <div class="stats"><div class="stat"><b>🔥 ${c.streak}</b><span>${t('streak')}</span></div><div class="stat"><b>✨ ${c.sparks}</b><span>${t('sparksL')}</span></div><div class="stat"><b>🧊 ${c.skipsLeft}</b><span>${t('skipsL')}</span></div></div>
     </div>
     <div class="card"><div class="sectionTitle" style="margin:0 0 4px">${t('todayQ')}</div><div class="qs">${esc(d.q)}</div>${daily}
@@ -857,8 +873,8 @@ function coupleHtml() {
 async function loadHome() {
   if (!S.me || location.hash) return;
   try {
-    const [f, r] = await Promise.all([api('GET', '/api/friends'), api('GET', '/api/rooms')]);
-    S.friends = f.friends;
+    const [f, r, lk] = await Promise.all([api('GET', '/api/friends'), api('GET', '/api/rooms'), api('GET', '/api/partner')]);
+    S.friends = f.friends; S.link = lk;
     const q = (id) => document.getElementById(id); if (!q('rooms')) return;
     const put = (id, html) => { const el = q(id); if (el && el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; } };
     if (q('coupleBox') && !(document.activeElement && document.activeElement.id === 'dailyIn')) {
@@ -874,7 +890,7 @@ async function loadHome() {
     put('reqs', f.incoming.map((p) => `<div class="card row">${avatar(p)}<b class="grow">${esc(p.name)}</b>
       <button class="sm" data-act="accept" data-id="${p.id}">${t('accept')}</button><button class="ghost sm" data-act="decline" data-id="${p.id}">${t('decline')}</button></div>`).join(''));
     put('friends', f.friends.length ? f.friends.map((p) => `<div class="card row">${avatar(p)}<b class="grow">${esc(p.name)}</b>
-      <button class="alt sm" data-act="invite" data-id="${p.id}">${t('play')}</button></div>`).join('') : `<p class="muted" style="padding:0 4px">${t('noFriends')}</p>`);
+      <button class="alt sm" data-act="invite" data-id="${p.id}">${S.link && !S.link.link && [...S.link.incoming, ...S.link.outgoing].some((x) => x.partner.id === p.id) ? t('playAsFriends') : t('play')}</button></div>`).join('') : `<p class="muted" style="padding:0 4px">${t('noFriends')}</p>`);
     const invs = r.rooms.filter((x) => x.invite);
     put('invites', invs.map((x) => `<div class="card row invite">${x.invite.from ? avatar(x.invite.from) : ''}<div class="grow"><b>${t('invitedYou', { name: esc(x.invite.from ? x.invite.from.name : '') })}</b></div>
       <button class="sm" data-act="acceptInvite" data-code="${esc(x.code)}">${t('joinBtn')}</button><button class="ghost sm" data-act="declineInvite" data-code="${esc(x.code)}">✕</button></div>`).join(''));
@@ -1071,7 +1087,7 @@ function lobbyHtml(v) {
       <div class="seg seg3">${[0, 1, 2].map((h) => `<button class="${v.heat === h ? 'on' : ''}" ${host ? `data-act="heat" data-v="${h}"` : 'disabled'}>${t('heat' + h)}</button>`).join('')}</div>
       <p class="muted" style="margin:8px 0 12px">${t('heatHint' + v.heat)}</p>
       ${host ? `<div class="row wrap"><button class="chip btn ${v.sips ? 'on' : ''}" data-act="sips">${t('sips')}: ${v.sips ? '✓' : '✕'}</button>
-      ${v.private ? '' : `<button class="chip btn" data-act="audience" data-v="${party ? 'couple' : 'friends'}">${t('switchTo', { w: party ? t('worldCouple') : t('worldParty') })}</button>`}</div>`
+      ${v.private || (party && !v.couplesOk) ? '' : `<button class="chip btn" data-act="audience" data-v="${party ? 'couple' : 'friends'}">${t('switchTo', { w: party ? t('worldCouple') : t('worldParty') })}</button>`}</div>`
       : `<p class="muted" style="margin:0">${t('hostOnlyHeat', { name: hn })} · ${t('sips')}: ${v.sips ? '✓' : '✕'}</p>`}
       ${v.sips ? `<p class="muted" style="margin:8px 0 0">${t('sipsHint')}</p>` : ''}</div>
     <div class="box"><h3>${party ? t('shelfParty') : t('shelfCouple')}</h3>
@@ -1363,6 +1379,11 @@ const handlers = {
   async botsAdd() { try { const r = await api('POST', '/api/dev/bots', { action: 'add' }); toast('🤖 ' + r.bots.join(', ')); loadHome(); } catch (e) { toast(e.message); } },
   async botsRemove() { if (!confirm('Delete all test bots? Rooms they were in may get stuck.')) return; try { const r = await api('POST', '/api/dev/bots', { action: 'remove' }); toast('Removed ' + r.removed); loadHome(); } catch (e) { toast(e.message); } },
   async botsRoom() { try { const r = await api('POST', '/api/dev/bots', { action: 'room', code: S.code }); toast('🤖 +' + r.added); await poll(); } catch (e) { toast(e.message); } },
+  async linkRequest(el) { try { await api('POST', '/api/partner/request', { userId: el.dataset.id }); toast(t('linkSent')); } catch (e) { toast(e.message); } const b = document.getElementById('coupleBox'); if (b) b.dataset.h = ''; loadHome(); },
+  async linkAccept(el) { try { await api('POST', '/api/partner/accept', { userId: el.dataset.id }); } catch (e) { toast(e.message); } S.couple = null; const b = document.getElementById('coupleBox'); if (b) b.dataset.h = ''; loadHome(); },
+  async linkDecline(el) { try { await api('POST', '/api/partner/decline', { userId: el.dataset.id }); } catch (e) { toast(e.message); } const b = document.getElementById('coupleBox'); if (b) b.dataset.h = ''; loadHome(); },
+  linkUnlink() { confirmSheet(t('linkUnlink'), t('linkUnlinkBody'), [{ act: 'closeSheet', label: t('cancel'), cls: 'ghost' }, { act: 'linkUnlinkYes', label: t('linkUnlink'), cls: 'alt' }]); },
+  async linkUnlinkYes() { closeSheet(); try { await api('POST', '/api/partner/unlink', {}); } catch (e) { toast(e.message); } S.couple = null; const b = document.getElementById('coupleBox'); if (b) b.dataset.h = ''; loadHome(); },
   async hideRoom(el) { try { await api('POST', '/api/rooms/' + el.dataset.code + '/hide'); const b = document.getElementById('rooms'); if (b) b.dataset.h = ''; loadHome(); } catch (e) { toast(e.message); } },
   async declineInvite(el) { try { await api('POST', '/api/rooms/' + el.dataset.code + '/decline'); const b = document.getElementById('invites'); if (b) b.dataset.h = ''; loadHome(); } catch (e) { toast(e.message); } },
   async resendInvite() { const p = S.view && S.view.invitingId; if (!p) return; try { await api('POST', '/api/rooms', { friendId: p }); toast('💌'); } catch (e) { toast(e.message); } },

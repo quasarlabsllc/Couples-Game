@@ -87,3 +87,21 @@ CREATE TABLE IF NOT EXISTS reports (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS reports_created_idx ON reports (created_at DESC);
+
+-- Partner links: a confirmed, mutual Couples link between two accounts. Additive and safe to run repeatedly.
+-- Historical pair records stay in the couples table untouched; a link only says who may use Couples features together.
+-- Rollback: DROP TABLE IF EXISTS partner_links;  (couples, balances and keepsakes are not stored here)
+CREATE TABLE IF NOT EXISTS partner_links (
+  id bigserial PRIMARY KEY,
+  user_a uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_b uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  requested_by uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'declined', 'ended')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  responded_at timestamptz,
+  ended_at timestamptz,
+  CHECK (user_a < user_b)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS partner_links_active_a ON partner_links (user_a) WHERE status = 'active';
+CREATE UNIQUE INDEX IF NOT EXISTS partner_links_active_b ON partner_links (user_b) WHERE status = 'active';
+CREATE UNIQUE INDEX IF NOT EXISTS partner_links_open_pair ON partner_links (user_a, user_b) WHERE status IN ('pending', 'active');

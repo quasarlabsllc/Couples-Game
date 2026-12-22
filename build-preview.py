@@ -1,15 +1,16 @@
 # Builds public/preview.html: the real UI + real game logic, with a simulated partner and no server.
 import re
 srv=open('game-server.js',encoding='utf-8').read()
-decks=open('decks.js',encoding='utf-8').read().replace("module.exports = { DECKS, TYPES, GAMES, SHELVES, SIPS_GAMES, LABELS, AVATARS, COLORS };","").replace("'use strict';","")
+decks=open('decks.js',encoding='utf-8').read().replace("module.exports = { DECKS, TYPES, GAMES, SHELVES, SIPS_GAMES, LABELS, AVATARS, COLORS, MAX_ROOM, eligibility };","").replace("'use strict';","")
 decks=decks.replace("const PROMPTS = require('./prompts.json');","const PROMPTS = "+open('prompts.json',encoding='utf-8').read()+";")
 decks=decks.replace("const EXTRA = require('./more-prompts.json');","const EXTRA = "+open('more-prompts.json',encoding='utf-8').read()+";")
 assert 'require(' not in decks
 cpl=open('couple.js',encoding='utf-8').read().replace("'use strict';","")
 cpl=cpl[:cpl.index('module.exports')]
-cpl="const C = (() => {\n"+cpl+"\nreturn { fresh, norm, today, view, answerDaily, addRound, buy, place, setTheme, setFrame, keep, unkeep, liveStreak, completeDay, SPARKS };\n})();\n"
+cpl="const C = (() => {\n"+cpl+"\nreturn { fresh, norm, today, view, answerDaily, markSeen, credit, buy, place, setTheme, setFrame, keep, unkeep, liveStreak, completeDay, SPARKS };\n})();\n"
 
 logic=srv[srv.index("/* ---------- game logic ---------- */"):srv.index("/* ---------- API ---------- */")]
+logic=logic.replace("crypto.randomUUID()","('s'+Math.random().toString(36).slice(2))")
 logic=logic.replace("const sha = (x) => crypto.createHash('sha1').update(x).digest('hex');","const sha=(x)=>{let h=5381;for(const c of x)h=((h*33)^c.charCodeAt(0))>>>0;return String(h).padStart(12,'0');};")
 ns=srv[srv.index("const MAX_PLAYERS"):srv.index("async function loadRoom")]
 helpers=r'''
@@ -55,12 +56,14 @@ function botAct(){
     }catch(e){}},b===BOT?1800:2800);
   }
 }
+let LINK={partner:null,pending:null,asked:false};
+const linkView=()=>({link:LINK.partner?{partner:LINK.partner,since:new Date().toISOString()}:null,incoming:[],outgoing:LINK.pending?[{partner:LINK.pending}]:[],suggestions:(!LINK.partner&&!LINK.pending&&!LINK.declined)?[{partner:BOT,since:'earlier'}]:[]});
 const PV0=pvLoad();if(PV0)ME=PV0.me;
 let DAYOFF=PV0?PV0.dayoff||0:0;const COUPLES=PV0?PV0.couples||{}:{};const dayNow=()=>C.today(Date.now()+DAYOFF*86400000);
 const DAILY_POOL_P=DECKS.deep.filter(c=>c.aud!=='f'&&c.lvl<=2);
 const cpl=(id)=>COUPLES[id]||(COUPLES[id]=C.fresh());
 function afterRound(){if(!ROOM)return;const st=ROOM.state;const ids=st.players;const key=(st.phase||'')+':'+st.played+':'+(st.card&&st.card.id);
-  if((st.phase==='reveal'||st.phase==='over')&&ids.length===2&&ROOM.__counted!==key){ROOM.__counted=key;const o=ids.find(x=>x!=='me');C.addRound(cpl(o),{[st.mode]:[st.card.id]},roundSparks(st));}}
+  if((st.phase==='reveal'||st.phase==='over')&&ids.length===2&&ROOM.__counted!==key){ROOM.__counted=key;const o=ids.find(x=>x!=='me');if(ROOM.linkVerified&&st.audience==='couple'&&st.session){const cs=cpl(o);C.markSeen(cs,{[st.mode]:[st.card.id]});if(st.phase==='reveal'||st.phase==='over')C.credit(cs,st.session.id+':'+st.played,roundSparks(st));}}}
 function coupleResp(o){const s=cpl(o);const names={me:ME.name,bot:'Fudge',bot2:'Biscuit'};return {couple:C.view(s,'me',o,dayNow(),ME.lang,DAILY_POOL_P,'me|'+o,names)};}
 const realFetch=window.fetch.bind(window);
 window.fetch=async(url,opts={})=>{const res=await mockFetch(url,opts);setTimeout(pvSave,0);return res;};
@@ -89,7 +92,12 @@ const mockFetch=async(url,opts={})=>{
   if(path==='/api/translate'){const D={'Oi! Eu sou o Biscuit 🐕 Bora jogar?':{en:'Hi! I am Biscuit 🐕 Shall we play?'},'Hi! I am Fudge 🦊 Pick a game.':{pt:'Oi! Eu sou o Fudge 🦊 Escolhe um jogo.'},'Hi! I am Fudge 🦊 I just joined with your code.':{pt:'Oi! Eu sou o Fudge 🦊 Acabei de entrar com seu código.'},'Hi! I am Fudge 🦊':{pt:'Oi! Eu sou o Fudge 🦊'},'Woof! I am Biscuit 🐕':{pt:'Au au! Eu sou o Biscuit 🐕'},'Oi! Eu sou o Biscuit 🐕':{en:'Hi! I am Biscuit 🐕'}};
     return ok({translations:(body.texts||[]).map(t=>D[t]&&D[t][body.to]?{text:D[t][body.to],from:body.to==='en'?'pt':'en'}:{text:t,from:body.to})});}
   if(path==='/api/preview/nextday'){DAYOFF++;return ok({ok:true});}
-  if(path.startsWith('/api/couple')){const o=m==='POST'?body.with:u.searchParams.get('with');if(o!=='bot'&&o!=='bot2')return err(403,'Add your partner as a friend first');
+  if(path==='/api/partner'&&m==='GET')return ok(linkView());
+  if(path==='/api/partner/request'){const who=body.userId==='bot2'?BOT2:BOT;LINK.pending=who;LINK.declined=false;setTimeout(()=>{if(LINK.pending===who){LINK.partner=who;LINK.pending=null;}},1500);return ok({ok:true});}
+  if(path==='/api/partner/decline'){LINK.pending=null;LINK.declined=true;return ok({ok:true});}
+  if(path==='/api/partner/accept')return ok({ok:true});
+  if(path==='/api/partner/unlink'){LINK.partner=null;LINK.declined=true;if(ROOM&&ROOM.state.audience==='couple'){ROOM.linkVerified=false;resetToLobby(ROOM.state);ROOM.state.session=null;}return ok({ok:true});}
+  if(path.startsWith('/api/couple')){const o=m==='POST'?body.with:u.searchParams.get('with');if(!LINK.partner||o!==LINK.partner.id)return err(403,'Link with your partner first');
     const s=cpl(o),act=path.split('/')[3],day=dayNow();
     if(m==='POST'){
       if(act==='daily'){const t=cleanText(body.text);if(!t)return err(400,'Write something first');C.answerDaily(s,day,'me',o,t,DAILY_POOL_P,'me|'+o);
@@ -105,8 +113,8 @@ const mockFetch=async(url,opts={})=>{
   if(path==='/api/rooms'&&m==='GET')return ok({rooms:ROOM?[{code:'DEMO01',phase:ROOM.state.phase,partner:ROOM.state.players.includes('bot')?BOT:(ROOM.state.players.includes('bot2')?BOT2:null),count:ROOM.state.players.length,others:[]}]:[]});
   if((path==='/api/rooms'&&m==='POST')||path==='/api/rooms/join'){
     MSGS=[];botTimers={};
-    if(path==='/api/rooms'&&m==='POST'&&body.friendId==='bot2'){ROOM={code:'DEMO01',p1:'me',p2:'bot2',state:newState('me','bot2')};ROOM.state.used=JSON.parse(JSON.stringify(cpl('bot2').seen));botSay('bot2','Oi! Eu sou o Biscuit 🐕 Bora jogar?');setTimeout(()=>{if(ROOM&&ROOM.state.phase==='lobby'){ROOM.state.picks={bot2:'meld'};}},2500);}
-    else if(path==='/api/rooms'&&m==='POST'&&body.friendId==='bot'){ROOM={code:'DEMO01',p1:'me',p2:'bot',state:newState('me','bot')};ROOM.state.used=JSON.parse(JSON.stringify(cpl('bot').seen));botSay('bot','Hi! I am Fudge 🦊 Pick a game.');setTimeout(()=>{if(ROOM&&ROOM.state.phase==='lobby'){ROOM.state.picks={bot:'wyr'};}},2500);}
+    if(path==='/api/rooms'&&m==='POST'&&body.friendId==='bot2'){ROOM={code:'DEMO01',p1:'me',p2:'bot2',state:newState('me','bot2')};ROOM.linkVerified=!!(LINK.partner&&LINK.partner.id==='bot2');if(!ROOM.linkVerified)ROOM.state.audience='friends';else ROOM.state.used=JSON.parse(JSON.stringify(cpl('bot2').seen));botSay('bot2','Oi! Eu sou o Biscuit 🐕 Bora jogar?');setTimeout(()=>{if(ROOM&&ROOM.state.phase==='lobby'){ROOM.state.picks={bot2:'meld'};}},2500);}
+    else if(path==='/api/rooms'&&m==='POST'&&body.friendId==='bot'){ROOM={code:'DEMO01',p1:'me',p2:'bot',state:newState('me','bot')};ROOM.linkVerified=!!(LINK.partner&&LINK.partner.id==='bot');if(!ROOM.linkVerified)ROOM.state.audience='friends';else ROOM.state.used=JSON.parse(JSON.stringify(cpl('bot').seen));botSay('bot','Hi! I am Fudge 🦊 Pick a game.');setTimeout(()=>{if(ROOM&&ROOM.state.phase==='lobby'){ROOM.state.picks={bot:'wyr'};}},2500);}
     else if(path==='/api/rooms'&&m==='POST'&&!body.friendId){ROOM={code:'DEMO01',p1:'me',p2:null,state:newState('me')};if(body.audience==='friends')ROOM.state.audience='friends';const r=ROOM;setTimeout(()=>{if(ROOM===r&&!r.state.players.includes('bot')){r.state.players.push('bot');r.state.scores.bot=0;r.p2='bot';botSay('bot','Hi! I am Fudge 🦊 I just joined with your code.');}},2500);}
     else{ROOM={code:'DEMO01',p1:'me',p2:'bot',state:newState('me','bot')};botSay('bot','Hi! I am Fudge 🦊 Pick a game.');setTimeout(()=>{if(ROOM&&ROOM.state.phase==='lobby'){ROOM.state.picks={bot:'wyr'};}},2500);}
     return ok({code:'DEMO01'},201);}
@@ -122,7 +130,7 @@ const mockFetch=async(url,opts={})=>{
     else if(act==='length')setLength(st,body);
     else if(act==='heat')setHeat(st,body);
     else if(act==='sips')setSips(st,body);
-    else if(act==='audience')setAudience(st,body);
+    else if(act==='audience')setAudience(st,body,ROOM);
     else if(act==='submit'){submit(st,ROOM,'me',body);afterRound();}
     else if(act==='next')nextCard(st,ROOM);
     else if(act==='chat'){MSGS.push({id:MSGS.length+1,userId:'me',text:cleanText(body.text),at:new Date().toISOString()});botSay(MSGS.length%2?'bot':'bot2',['Haha yes 😄','Tell me more…','Woof 🐕'][MSGS.length%3]);}

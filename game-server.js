@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { Pool } = require('pg');
-const { DECKS, TYPES, GAMES, SHELVES, SIPS_GAMES, LABELS, AVATARS, COLORS } = require('./decks');
+const { DECKS, TYPES, GAMES, SHELVES, SIPS_GAMES, LABELS, AVATARS, COLORS, eligibility } = require('./decks');
 const C = require('./couple');
 
 if (!process.env.DATABASE_URL) {
@@ -234,7 +234,7 @@ async function withRoom(code, uid, mutate, { join = false } = {}) {
       room.state.invited = (room.state.invited || []).filter((x) => x !== uid);
       const ids = idsOf(room);
       if (ids.length >= MAX_PLAYERS) fail(409, 'This room is full');
-      if (!invited && room.state.phase !== 'lobby' && room.state.phase !== 'reveal' && room.state.phase !== 'over') fail(409, 'A round is in progress. Try again after it ends.');
+      if (room.state.mode && room.state.phase !== 'lobby' && room.state.phase !== 'over') fail(409, 'A match is in progress. You can join when it ends.');
       const lim = room.state.mode && GAMES[room.state.mode].players;
       if (lim && ids.length + 1 > lim[1]) fail(409, 'This game is full. Try again after it ends.');
       room.state.players = [...ids, uid];
@@ -242,6 +242,10 @@ async function withRoom(code, uid, mutate, { join = false } = {}) {
       if (room.state.mode === 'nhie') room.state.fingers[uid] = FINGERS;
       if (!room.p2) room.p2 = uid;
     }
+    const roster = idsOf(room);
+    room.linkVerified = roster.length === 2 ? await linkedPair(client, roster[0], roster[1]) : false;
+    // A Couples match that started under a link stops when the link ends. Matches that began before links existed keep playing but earn nothing.
+    if (room.state.session && room.state.audience === 'couple' && room.state.mode && !room.linkVerified) { resetToLobby(room.state); room.state.session = null; }
     const result = mutate(room.state, room, uid);
     await client.query('UPDATE rooms SET state = $2, p2 = $3, version = version + 1 WHERE code = $1',
       [code, room.state, room.p2]);
@@ -253,6 +257,13 @@ async function withRoom(code, uid, mutate, { join = false } = {}) {
   } finally {
     client.release();
   }
+}
+
+// True when two accounts have an active, confirmed partner link. db is the pool or a transaction client.
+async function linkedPair(db, a, b) {
+  const [x, y] = [a, b].sort();
+  const { rows } = await db.query("SELECT 1 FROM partner_links WHERE user_a = $1 AND user_b = $2 AND status = 'active'", [x, y]);
+  return !!rows[0];
 }
 
 /* ---------- game logic ---------- */
@@ -597,13 +608,15 @@ function startMode(state, room, body) {
   if (body.mode === null) return resetToLobby(state);
   if (!MODE_IDS.includes(body.mode)) fail(400, 'Unknown game');
   const ids = idsOf(room);
-  const lim = GAMES[body.mode].players;
-  if (lim && ids.length > lim[1]) fail(409, `${GAMES[body.mode].name.en} is for up to ${lim[1]} players`);
+  const el = eligibility(body.mode, { audience: state.audience, count: ids.length, linked: room.linkVerified === true });
+  if (!el.ok) fail(409, el.message);
   if (typeof body.sips === 'boolean') state.sips = body.sips;
   if ([0, 1, 2].includes(body.heat)) state.heat = body.heat;
   if (GAMES[body.mode].minHeat && (state.heat || 0) < GAMES[body.mode].minHeat) state.heat = GAMES[body.mode].minHeat;
   state.mode = body.mode;
   state.sessionLimit = pairedGuessLimit(state.mode, ids.length, configuredLimit(state));
+  // Everything that decides rewards is frozen here. A replay starts a new session with a new id.
+  state.session = { id: crypto.randomUUID(), mode: state.mode, audience: state.audience, roster: ids.slice(), length: state.sessionLimit, extended: !!state.extended, variant: body.variant || null, linked: room.linkVerified === true, startedAt: Date.now() };
   state.played = 0;
   state.queue = planCards(state);
   state.winner = null;
@@ -633,9 +646,11 @@ function setSips(state, body) {
   state.sips = body.sips === true;
 }
 
-function setAudience(state, body) {
+function setAudience(state, body, room) {
   if (body.audience !== 'couple' && body.audience !== 'friends') fail(400, 'Pick partners or friends');
+  if (body.audience === 'couple' && !(idsOf(room).length === 2 && room.linkVerified)) fail(409, 'Couples needs exactly two linked partners. Play as friends instead.');
   state.audience = body.audience;
+  state.session = null;
   if (state.mode) resetToLobby(state);
 }
 
@@ -838,6 +853,7 @@ function roomView(room, state, players, uid, lang) {
     coop: !!(state.mode && COOP.includes(GAMES[state.mode].type)),
     counts,
     audience: state.audience,
+    couplesOk: !!(room.linkVerified && idsOf(room).length === 2),
     heat: state.heat || 0,
     sips: !!state.sips,
     winner: winner ? { id: winner.id, name: winner.name } : null,
@@ -891,11 +907,12 @@ async function coupleGet(a, b) {
   return C.norm(rows[0] && rows[0].state);
 }
 // load, change and save the pair's shared state in one transaction
-async function coupleUpdate(a, b, fn) {
+async function coupleUpdate(a, b, fn, { requireLink = false } = {}) {
   const [x, y] = [a, b].sort();
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    if (requireLink && !(await client.query("SELECT 1 FROM partner_links WHERE user_a = $1 AND user_b = $2 AND status = 'active' FOR SHARE", [x, y])).rows[0]) fail(409, 'No active partner link');
     await client.query('INSERT INTO couples (user_a, user_b) VALUES ($1, $2) ON CONFLICT DO NOTHING', [x, y]);
     const { rows } = await client.query('SELECT state FROM couples WHERE user_a = $1 AND user_b = $2 FOR UPDATE', [x, y]);
     const s = C.norm(rows[0].state);
@@ -904,6 +921,17 @@ async function coupleUpdate(a, b, fn) {
     await client.query('COMMIT');
     return s;
   } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+}
+
+// Shared Sparks go only to a verified Couples pair, once per session round. Friends, bots and demos never write to a couple record.
+async function creditCouple(r) {
+  const s = r.session;
+  if (!r.done || !s || s.audience !== 'couple' || !Array.isArray(s.roster) || s.roster.length !== 2) return;
+  if (r.ids.length !== 2 || !s.roster.every((id) => r.ids.includes(id))) return;
+  const { rows: bots } = await pool.query('SELECT 1 FROM users WHERE is_bot AND id = ANY($1)', [s.roster]);
+  if (bots[0]) return;
+  try { await coupleUpdate(s.roster[0], s.roster[1], (cs) => { C.markSeen(cs, r.used); C.credit(cs, `${s.id}:${r.n}`, r.earned); }, { requireLink: true }); }
+  catch (e) { if (!(e instanceof HttpError)) console.error('sparks award failed', e && e.message); }
 }
 
 /* ---------- API ---------- */
@@ -1231,11 +1259,85 @@ async function handleApi(req, res, url) {
     return send(res, 200, { flags: rows.map((r) => ({ id: r.card_id, n: r.n, up: r.up, en: CARD_INDEX[r.card_id] ? (CARD_INDEX[r.card_id].en.options && CARD_INDEX[r.card_id].type === 'pick' ? CARD_INDEX[r.card_id].en.options.join(' / ') : CARD_INDEX[r.card_id].en.text) : '' })) });
   }
 
+  /* ---- partner links: confirmed, mutual, one active link per person ---- */
+  if (parts[0] === 'api' && parts[1] === 'partner') {
+    const act = parts[2] || '';
+    const lockPair = async (client, a, b) => { await client.query('SELECT id FROM users WHERE id = ANY($1) ORDER BY id FOR UPDATE', [[a, b]]); };
+    const withTx = async (fn) => {
+      const client = await pool.connect();
+      try { await client.query('BEGIN'); const out = await fn(client); await client.query('COMMIT'); return out; }
+      catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+    };
+    if (method === 'GET' && !act) {
+      const { rows: mine } = await pool.query(
+        "SELECT * FROM partner_links WHERE (user_a = $1 OR user_b = $1) AND status IN ('pending', 'active') ORDER BY created_at DESC", [me.id]);
+      const ids = [...new Set(mine.flatMap((l) => [l.user_a, l.user_b]))].filter((x) => x !== me.id);
+      // Existing pairs that played before links existed: offered for confirmation, never linked automatically.
+      const { rows: old } = await pool.query('SELECT user_a, user_b FROM couples WHERE user_a = $1 OR user_b = $1', [me.id]);
+      const oldIds = old.map((c) => (c.user_a === me.id ? c.user_b : c.user_a));
+      const { rows: people } = await pool.query('SELECT * FROM users WHERE id = ANY($1) AND NOT is_bot', [[...ids, ...oldIds]]);
+      const byId = Object.fromEntries(people.map((u) => [u.id, publicUser(u)]));
+      const active = mine.find((l) => l.status === 'active');
+      const rel = (l) => byId[l.user_a === me.id ? l.user_b : l.user_a];
+      const { rows: fr } = await pool.query('SELECT user_b FROM friendships WHERE user_a = $1', [me.id]);
+      const friendIds = new Set(fr.map((f) => f.user_b));
+      const taken = new Set(mine.map((l) => (l.user_a === me.id ? l.user_b : l.user_a)));
+      return send(res, 200, {
+        link: active ? { partner: rel(active) || null, since: active.responded_at } : null,
+        incoming: mine.filter((l) => l.status === 'pending' && l.requested_by !== me.id).map((l) => ({ partner: rel(l) })).filter((x) => x.partner),
+        outgoing: mine.filter((l) => l.status === 'pending' && l.requested_by === me.id).map((l) => ({ partner: rel(l) })).filter((x) => x.partner),
+        suggestions: active ? [] : [...new Set(oldIds)].filter((id) => byId[id] && friendIds.has(id) && !taken.has(id)).map((id) => ({ partner: byId[id], hasHistory: true })),
+      });
+    }
+    if (method === 'POST' && ['request', 'accept', 'decline', 'unlink'].includes(act)) {
+      const body = await readJson(req);
+      const other = String(body.userId || '');
+      if (act !== 'unlink') {
+        if (!other || other === me.id) fail(400, 'Pick your partner');
+        const { rows: f1 } = await pool.query('SELECT 1 FROM friendships WHERE user_a = $1 AND user_b = $2', [me.id, other]);
+        const { rows: f2 } = await pool.query('SELECT 1 FROM friendships WHERE user_a = $1 AND user_b = $2', [other, me.id]);
+        if (!f1[0] || !f2[0]) fail(403, 'Add each other as friends first');
+        const { rows: ob } = await pool.query('SELECT is_bot FROM users WHERE id = $1', [other]);
+        if (!ob[0] || ob[0].is_bot) fail(404, 'No player found');
+      }
+      const [a, b] = [me.id, other].sort();
+      const hasActive = async (client, id) => (await client.query("SELECT 1 FROM partner_links WHERE (user_a = $1 OR user_b = $1) AND status = 'active'", [id])).rows[0];
+      if (act === 'request' || act === 'accept') {
+        await withTx(async (client) => {
+          await lockPair(client, a, b);
+          if (await hasActive(client, me.id)) fail(409, 'You already have a partner link. Unlink first.');
+          if (await hasActive(client, other)) fail(409, 'That player is already linked to someone.');
+          const { rows } = await client.query("SELECT * FROM partner_links WHERE user_a = $1 AND user_b = $2 AND status = 'pending'", [a, b]);
+          const open = rows[0];
+          if (open && open.requested_by !== me.id) {
+            await client.query("UPDATE partner_links SET status = 'active', responded_at = now() WHERE id = $1", [open.id]);
+          } else if (act === 'accept') {
+            fail(404, 'No pending request from that player');
+          } else if (!open) {
+            await client.query("INSERT INTO partner_links (user_a, user_b, requested_by) VALUES ($1, $2, $3)", [a, b, me.id]);
+          }
+        });
+      } else if (act === 'decline') {
+        await pool.query("UPDATE partner_links SET status = 'declined', responded_at = now() WHERE user_a = $1 AND user_b = $2 AND status = 'pending'", [a, b]);
+      } else {
+        // Unlink keeps every historical record. It only stops shared access and sends Couples rooms back to the lobby.
+        const { rows } = await pool.query("UPDATE partner_links SET status = 'ended', ended_at = now() WHERE (user_a = $1 OR user_b = $1) AND status = 'active' RETURNING user_a, user_b", [me.id]);
+        for (const l of rows) {
+          const { rows: rms } = await pool.query('SELECT code FROM rooms WHERE (p1 = $1 AND p2 = $2) OR (p1 = $2 AND p2 = $1)', [l.user_a, l.user_b]);
+          for (const r of rms) await withRoom(r.code, me.id, () => {}).catch(() => {});
+        }
+      }
+      return send(res, 200, { ok: true });
+    }
+    fail(404, 'Not found');
+  }
+
   if (parts[0] === 'api' && parts[1] === 'couple') {
     const body = method === 'POST' ? await readJson(req) : {};
     const other = method === 'POST' ? body.with : url.searchParams.get('with');
     const { rows: fr } = await pool.query('SELECT 1 FROM friendships WHERE user_a = $1 AND user_b = $2', [me.id, other]);
     if (!fr[0]) fail(403, 'Add your partner as a friend first');
+    if (!(await linkedPair(pool, me.id, other))) fail(403, 'Link with your partner first');
     const day = C.today();
     const pool_ = DAILY_POOL;
     const key = [me.id, other].sort().join('|');
@@ -1320,16 +1422,18 @@ async function handleApi(req, res, url) {
   if (pathname === '/api/rooms' && method === 'POST') {
     const body = await readJson(req);
     let p2 = null;
+    let audience = 'friends'; // Couples rooms exist only between linked partners
     if (body.friendId) {
       const { rows } = await pool.query('SELECT 1 FROM friendships WHERE user_a = $1 AND user_b = $2', [me.id, body.friendId]);
       if (!rows[0]) fail(403, 'You can only invite friends');
       p2 = body.friendId;
+      if (body.audience !== 'friends' && await linkedPair(pool, me.id, p2)) audience = 'couple';
       // Reuse the room these two already share, so both tapping "Play together" lands in the same place.
       const { rows: open } = await pool.query(
         `SELECT code FROM rooms WHERE ((p1 = $1 AND p2 = $2) OR (p1 = $2 AND p2 = $1))
          AND coalesce(state->>'audience', 'couple') <> 'friends' AND created_at > now() - interval '7 days'
          ORDER BY created_at DESC LIMIT 1`, [me.id, p2]);
-      if (open[0]) {
+      if (audience === 'couple' && open[0]) {
         // Reopen the shared room. If I was the one invited, this counts as accepting; if I'm the host, re-send the invite.
         await withRoom(open[0].code, me.id, (state, room) => {
           if (isHost(room, me.id) && !idsOf(room).includes(p2)) { state.invited = [p2]; state.invitedAt = Date.now(); }
@@ -1343,8 +1447,8 @@ async function handleApi(req, res, url) {
         const code = randomCode(6);
         const st = newState(me.id, null);
         if (p2) { st.invited = [p2]; st.invitedAt = Date.now(); }
-        if (body.audience === 'friends') st.audience = 'friends';
-        if (p2) { const cs = await coupleGet(me.id, p2); st.used = JSON.parse(JSON.stringify(cs.seen || {})); }
+        st.audience = audience;
+        if (p2 && audience === 'couple') { const cs = await coupleGet(me.id, p2); st.used = JSON.parse(JSON.stringify(cs.seen || {})); }
         await pool.query('INSERT INTO rooms (code, p1, p2, state) VALUES ($1, $2, $3, $4)',
           [code, me.id, p2, st]);
         return send(res, 201, { code });
@@ -1390,6 +1494,7 @@ async function handleApi(req, res, url) {
         'SELECT id, user_id, text, created_at FROM messages WHERE room_code = $1 AND id > $2 ORDER BY id DESC LIMIT 100',
         [code, since]);
       const messages = rows.reverse().map((m) => ({ id: Number(m.id), userId: m.user_id, text: m.text, at: m.created_at }));
+      { const ids = idsOf(room); room.linkVerified = ids.length === 2 ? await linkedPair(pool, ids[0], ids[1]) : false; }
       const view = roomView(room, room.state, players, me.id, me.lang);
       // Polls ask for lite=1: photos are sent once (full load) and kept by the client, so repeated polls stay small.
       if (url.searchParams.get('lite') === '1') {
@@ -1421,7 +1526,7 @@ async function handleApi(req, res, url) {
       }
       if (action === 'audience') {
         const body = await readJson(req);
-        await withRoom(code, me.id, (state, room, uid) => { hostOnly(room, uid); setAudience(state, body); });
+        await withRoom(code, me.id, (state, room, uid) => { hostOnly(room, uid); setAudience(state, body, room); });
         return send(res, 200, { ok: true });
       }
       if (action === 'lobby') {
@@ -1448,10 +1553,10 @@ async function handleApi(req, res, url) {
       if (action === 'submit') {
         const body = await readJson(req);
         const r = await withRoom(code, me.id, (state, room, uid) => { submit(state, room, uid, body);
-          return { earned: roundSparks(state), done: state.phase === 'reveal' || state.phase === 'over', ids: idsOf(room), used: { [state.mode]: [state.card.id] }, p1: room.p1, p2: room.p2 }; });
-        // sparks go to the couple (host + invited partner), even if a stray third account is in the room
-        const pair = r.p1 && r.p2 && r.ids.includes(r.p1) && r.ids.includes(r.p2) ? [r.p1, r.p2] : r.ids.length === 2 ? r.ids : null;
-        if (r.done && pair) await coupleUpdate(pair[0], pair[1], (cs) => C.addRound(cs, r.used, r.earned)).catch((e) => console.error('sparks award failed', e && e.message));
+          // Matches that were already running before sessions existed get one now, so they can finish under the same rules.
+          if (!state.session) state.session = { id: `legacy-${code}-${state.mode}`, mode: state.mode, audience: state.audience, roster: idsOf(room).slice(), legacy: true };
+          return { earned: roundSparks(state), done: state.phase === 'reveal' || state.phase === 'over', ids: idsOf(room), used: { [state.mode]: [state.card.id] }, n: state.played, session: state.session }; });
+        await creditCouple(r);
         await runBots(code);
         return send(res, 200, { ok: true });
       }

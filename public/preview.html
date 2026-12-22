@@ -299,6 +299,30 @@ const SHELVES = {
   couple: ['truths', 'meld', 'deep', 'guess', 'ttl', 'wyr', 'mlt', 'nhie', 'spill'],
   friends: ['funny', 'mlt', 'who', 'nhie', 'wyr', 'spill', 'meld', 'ttl', 'guess'],
 };
+// One definition per title: which contexts can play it, how many players, and which heat levels exist.
+// The server, lobby, library and recommendations all read these, so they cannot disagree.
+const MAX_ROOM = 8;
+for (const [id, g] of Object.entries(GAMES)) {
+  g.contexts = ['couple', 'friends'].filter((c) => SHELVES[c].includes(id));
+  g.min = g.players ? g.players[0] : 2;
+  g.max = g.players ? g.players[1] : MAX_ROOM;
+  g.heats = [0, 1, 2].filter((h) => h >= (g.minHeat || 0));
+}
+// Can this title start with this audience and roster? Couples needs exactly two players with a verified partner link.
+function eligibility(id, { audience, count, linked }) {
+  const g = GAMES[id];
+  if (!g) return { ok: false, code: 'unknown', message: 'Unknown game' };
+  const ctx = audience === 'friends' ? 'friends' : 'couple';
+  if (!g.contexts.includes(ctx)) return { ok: false, code: 'audience', message: `${g.name.en} is not available for ${ctx === 'friends' ? 'friends' : 'couples'}` };
+  if (ctx === 'couple') {
+    if (count !== 2) return { ok: false, code: 'count', message: 'Couples games are for exactly two linked partners' };
+    if (!linked) return { ok: false, code: 'link', message: 'Link with your partner to play Couples games, or play as friends' };
+    return { ok: true };
+  }
+  if (count < g.min) return { ok: false, code: 'count_min', message: `${g.name.en} needs at least ${g.min} players` };
+  if (count > g.max) return { ok: false, code: 'count_max', message: `${g.name.en} is for up to ${g.max} players` };
+  return { ok: true };
+}
 // games with a sips rule
 const SIPS_GAMES = ['wyr', 'nhie', 'mlt', 'guess', 'spill', 'ttl', 'meld', 'funny'];
 
@@ -1894,7 +1918,7 @@ const hash = (x) => { let h = 5381; for (const c of String(x)) h = ((h * 33) ^ c
 
 function fresh() {
   return { sparks: 60, streak: 0, best: 0, lastDay: null, skips: { week: 0, used: 0 }, daily: null, dailySeen: [],
-    owned: ['cozy', 'none'], placed: {}, theme: 'cozy', frames: {}, keeps: [], seen: {} };
+    owned: ['cozy', 'none'], placed: {}, theme: 'cozy', frames: {}, keeps: [], seen: {}, paid: [] };
 }
 function norm(s) { return Object.assign(fresh(), s || {}); }
 
@@ -1942,16 +1966,24 @@ function completeDay(s, day) {
   s.sparks += SPARKS.daily + (s.streak % 7 === 0 ? SPARKS.weekBonus : 0);
 }
 
-function addRound(s, used, earned) {
-  if (!Number.isSafeInteger(earned) || earned < 0) throw new Error('Invalid round reward');
-  s.sparks += earned;
-  if (used) {
-    for (const [mode, ids] of Object.entries(used)) {
-      const set = new Set(s.seen[mode] || []);
-      for (const id of ids) { set.delete(id); set.add(id); }
-      s.seen[mode] = [...set].slice(-500);
-    }
+// Seen cards and currency are separate: a room can remember what it played without touching anyone's balance.
+function markSeen(s, used) {
+  if (!used) return;
+  for (const [mode, ids] of Object.entries(used)) {
+    const set = new Set(s.seen[mode] || []);
+    for (const id of ids) { set.delete(id); set.add(id); }
+    s.seen[mode] = [...set].slice(-500);
   }
+}
+// Pays shared Sparks once per key (session id + round). A repeated key is ignored, so refreshes and retries never double-pay.
+function credit(s, key, earned) {
+  if (!Number.isSafeInteger(earned) || earned < 0) throw new Error('Invalid round reward');
+  s.paid = s.paid || [];
+  if (s.paid.includes(key)) return false;
+  s.sparks += earned;
+  s.paid.push(key);
+  if (s.paid.length > 300) s.paid.shift();
+  return true;
 }
 
 const err = (status, msg) => Object.assign(new Error(msg), { status });
@@ -2005,7 +2037,7 @@ function view(s, me, other, day, lang, pool, pairKey, names) {
 }
 
 
-return { fresh, norm, today, view, answerDaily, addRound, buy, place, setTheme, setFrame, keep, unkeep, liveStreak, completeDay, SPARKS };
+return { fresh, norm, today, view, answerDaily, markSeen, credit, buy, place, setTheme, setFrame, keep, unkeep, liveStreak, completeDay, SPARKS };
 })();
 
 const MODE_IDS = Object.keys(DECKS);
@@ -2377,13 +2409,15 @@ function startMode(state, room, body) {
   if (body.mode === null) return resetToLobby(state);
   if (!MODE_IDS.includes(body.mode)) fail(400, 'Unknown game');
   const ids = idsOf(room);
-  const lim = GAMES[body.mode].players;
-  if (lim && ids.length > lim[1]) fail(409, `${GAMES[body.mode].name.en} is for up to ${lim[1]} players`);
+  const el = eligibility(body.mode, { audience: state.audience, count: ids.length, linked: room.linkVerified === true });
+  if (!el.ok) fail(409, el.message);
   if (typeof body.sips === 'boolean') state.sips = body.sips;
   if ([0, 1, 2].includes(body.heat)) state.heat = body.heat;
   if (GAMES[body.mode].minHeat && (state.heat || 0) < GAMES[body.mode].minHeat) state.heat = GAMES[body.mode].minHeat;
   state.mode = body.mode;
   state.sessionLimit = pairedGuessLimit(state.mode, ids.length, configuredLimit(state));
+  // Everything that decides rewards is frozen here. A replay starts a new session with a new id.
+  state.session = { id: ('s'+Math.random().toString(36).slice(2)), mode: state.mode, audience: state.audience, roster: ids.slice(), length: state.sessionLimit, extended: !!state.extended, variant: body.variant || null, linked: room.linkVerified === true, startedAt: Date.now() };
   state.played = 0;
   state.queue = planCards(state);
   state.winner = null;
@@ -2413,9 +2447,11 @@ function setSips(state, body) {
   state.sips = body.sips === true;
 }
 
-function setAudience(state, body) {
+function setAudience(state, body, room) {
   if (body.audience !== 'couple' && body.audience !== 'friends') fail(400, 'Pick partners or friends');
+  if (body.audience === 'couple' && !(idsOf(room).length === 2 && room.linkVerified)) fail(409, 'Couples needs exactly two linked partners. Play as friends instead.');
   state.audience = body.audience;
+  state.session = null;
   if (state.mode) resetToLobby(state);
 }
 
@@ -2618,6 +2654,7 @@ function roomView(room, state, players, uid, lang) {
     coop: !!(state.mode && COOP.includes(GAMES[state.mode].type)),
     counts,
     audience: state.audience,
+    couplesOk: !!(room.linkVerified && idsOf(room).length === 2),
     heat: state.heat || 0,
     sips: !!state.sips,
     winner: winner ? { id: winner.id, name: winner.name } : null,
@@ -2671,11 +2708,12 @@ async function coupleGet(a, b) {
   return C.norm(rows[0] && rows[0].state);
 }
 // load, change and save the pair's shared state in one transaction
-async function coupleUpdate(a, b, fn) {
+async function coupleUpdate(a, b, fn, { requireLink = false } = {}) {
   const [x, y] = [a, b].sort();
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    if (requireLink && !(await client.query("SELECT 1 FROM partner_links WHERE user_a = $1 AND user_b = $2 AND status = 'active' FOR SHARE", [x, y])).rows[0]) fail(409, 'No active partner link');
     await client.query('INSERT INTO couples (user_a, user_b) VALUES ($1, $2) ON CONFLICT DO NOTHING', [x, y]);
     const { rows } = await client.query('SELECT state FROM couples WHERE user_a = $1 AND user_b = $2 FOR UPDATE', [x, y]);
     const s = C.norm(rows[0].state);
@@ -2684,6 +2722,17 @@ async function coupleUpdate(a, b, fn) {
     await client.query('COMMIT');
     return s;
   } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+}
+
+// Shared Sparks go only to a verified Couples pair, once per session round. Friends, bots and demos never write to a couple record.
+async function creditCouple(r) {
+  const s = r.session;
+  if (!r.done || !s || s.audience !== 'couple' || !Array.isArray(s.roster) || s.roster.length !== 2) return;
+  if (r.ids.length !== 2 || !s.roster.every((id) => r.ids.includes(id))) return;
+  const { rows: bots } = await pool.query('SELECT 1 FROM users WHERE is_bot AND id = ANY($1)', [s.roster]);
+  if (bots[0]) return;
+  try { await coupleUpdate(s.roster[0], s.roster[1], (cs) => { C.markSeen(cs, r.used); C.credit(cs, `${s.id}:${r.n}`, r.earned); }, { requireLink: true }); }
+  catch (e) { if (!(e instanceof HttpError)) console.error('sparks award failed', e && e.message); }
 }
 
 
@@ -2720,12 +2769,14 @@ function botAct(){
     }catch(e){}},b===BOT?1800:2800);
   }
 }
+let LINK={partner:null,pending:null,asked:false};
+const linkView=()=>({link:LINK.partner?{partner:LINK.partner,since:new Date().toISOString()}:null,incoming:[],outgoing:LINK.pending?[{partner:LINK.pending}]:[],suggestions:(!LINK.partner&&!LINK.pending&&!LINK.declined)?[{partner:BOT,since:'earlier'}]:[]});
 const PV0=pvLoad();if(PV0)ME=PV0.me;
 let DAYOFF=PV0?PV0.dayoff||0:0;const COUPLES=PV0?PV0.couples||{}:{};const dayNow=()=>C.today(Date.now()+DAYOFF*86400000);
 const DAILY_POOL_P=DECKS.deep.filter(c=>c.aud!=='f'&&c.lvl<=2);
 const cpl=(id)=>COUPLES[id]||(COUPLES[id]=C.fresh());
 function afterRound(){if(!ROOM)return;const st=ROOM.state;const ids=st.players;const key=(st.phase||'')+':'+st.played+':'+(st.card&&st.card.id);
-  if((st.phase==='reveal'||st.phase==='over')&&ids.length===2&&ROOM.__counted!==key){ROOM.__counted=key;const o=ids.find(x=>x!=='me');C.addRound(cpl(o),{[st.mode]:[st.card.id]},roundSparks(st));}}
+  if((st.phase==='reveal'||st.phase==='over')&&ids.length===2&&ROOM.__counted!==key){ROOM.__counted=key;const o=ids.find(x=>x!=='me');if(ROOM.linkVerified&&st.audience==='couple'&&st.session){const cs=cpl(o);C.markSeen(cs,{[st.mode]:[st.card.id]});if(st.phase==='reveal'||st.phase==='over')C.credit(cs,st.session.id+':'+st.played,roundSparks(st));}}}
 function coupleResp(o){const s=cpl(o);const names={me:ME.name,bot:'Fudge',bot2:'Biscuit'};return {couple:C.view(s,'me',o,dayNow(),ME.lang,DAILY_POOL_P,'me|'+o,names)};}
 const realFetch=window.fetch.bind(window);
 window.fetch=async(url,opts={})=>{const res=await mockFetch(url,opts);setTimeout(pvSave,0);return res;};
@@ -2754,7 +2805,12 @@ const mockFetch=async(url,opts={})=>{
   if(path==='/api/translate'){const D={'Oi! Eu sou o Biscuit 🐕 Bora jogar?':{en:'Hi! I am Biscuit 🐕 Shall we play?'},'Hi! I am Fudge 🦊 Pick a game.':{pt:'Oi! Eu sou o Fudge 🦊 Escolhe um jogo.'},'Hi! I am Fudge 🦊 I just joined with your code.':{pt:'Oi! Eu sou o Fudge 🦊 Acabei de entrar com seu código.'},'Hi! I am Fudge 🦊':{pt:'Oi! Eu sou o Fudge 🦊'},'Woof! I am Biscuit 🐕':{pt:'Au au! Eu sou o Biscuit 🐕'},'Oi! Eu sou o Biscuit 🐕':{en:'Hi! I am Biscuit 🐕'}};
     return ok({translations:(body.texts||[]).map(t=>D[t]&&D[t][body.to]?{text:D[t][body.to],from:body.to==='en'?'pt':'en'}:{text:t,from:body.to})});}
   if(path==='/api/preview/nextday'){DAYOFF++;return ok({ok:true});}
-  if(path.startsWith('/api/couple')){const o=m==='POST'?body.with:u.searchParams.get('with');if(o!=='bot'&&o!=='bot2')return err(403,'Add your partner as a friend first');
+  if(path==='/api/partner'&&m==='GET')return ok(linkView());
+  if(path==='/api/partner/request'){const who=body.userId==='bot2'?BOT2:BOT;LINK.pending=who;LINK.declined=false;setTimeout(()=>{if(LINK.pending===who){LINK.partner=who;LINK.pending=null;}},1500);return ok({ok:true});}
+  if(path==='/api/partner/decline'){LINK.pending=null;LINK.declined=true;return ok({ok:true});}
+  if(path==='/api/partner/accept')return ok({ok:true});
+  if(path==='/api/partner/unlink'){LINK.partner=null;LINK.declined=true;if(ROOM&&ROOM.state.audience==='couple'){ROOM.linkVerified=false;resetToLobby(ROOM.state);ROOM.state.session=null;}return ok({ok:true});}
+  if(path.startsWith('/api/couple')){const o=m==='POST'?body.with:u.searchParams.get('with');if(!LINK.partner||o!==LINK.partner.id)return err(403,'Link with your partner first');
     const s=cpl(o),act=path.split('/')[3],day=dayNow();
     if(m==='POST'){
       if(act==='daily'){const t=cleanText(body.text);if(!t)return err(400,'Write something first');C.answerDaily(s,day,'me',o,t,DAILY_POOL_P,'me|'+o);
@@ -2770,8 +2826,8 @@ const mockFetch=async(url,opts={})=>{
   if(path==='/api/rooms'&&m==='GET')return ok({rooms:ROOM?[{code:'DEMO01',phase:ROOM.state.phase,partner:ROOM.state.players.includes('bot')?BOT:(ROOM.state.players.includes('bot2')?BOT2:null),count:ROOM.state.players.length,others:[]}]:[]});
   if((path==='/api/rooms'&&m==='POST')||path==='/api/rooms/join'){
     MSGS=[];botTimers={};
-    if(path==='/api/rooms'&&m==='POST'&&body.friendId==='bot2'){ROOM={code:'DEMO01',p1:'me',p2:'bot2',state:newState('me','bot2')};ROOM.state.used=JSON.parse(JSON.stringify(cpl('bot2').seen));botSay('bot2','Oi! Eu sou o Biscuit 🐕 Bora jogar?');setTimeout(()=>{if(ROOM&&ROOM.state.phase==='lobby'){ROOM.state.picks={bot2:'meld'};}},2500);}
-    else if(path==='/api/rooms'&&m==='POST'&&body.friendId==='bot'){ROOM={code:'DEMO01',p1:'me',p2:'bot',state:newState('me','bot')};ROOM.state.used=JSON.parse(JSON.stringify(cpl('bot').seen));botSay('bot','Hi! I am Fudge 🦊 Pick a game.');setTimeout(()=>{if(ROOM&&ROOM.state.phase==='lobby'){ROOM.state.picks={bot:'wyr'};}},2500);}
+    if(path==='/api/rooms'&&m==='POST'&&body.friendId==='bot2'){ROOM={code:'DEMO01',p1:'me',p2:'bot2',state:newState('me','bot2')};ROOM.linkVerified=!!(LINK.partner&&LINK.partner.id==='bot2');if(!ROOM.linkVerified)ROOM.state.audience='friends';else ROOM.state.used=JSON.parse(JSON.stringify(cpl('bot2').seen));botSay('bot2','Oi! Eu sou o Biscuit 🐕 Bora jogar?');setTimeout(()=>{if(ROOM&&ROOM.state.phase==='lobby'){ROOM.state.picks={bot2:'meld'};}},2500);}
+    else if(path==='/api/rooms'&&m==='POST'&&body.friendId==='bot'){ROOM={code:'DEMO01',p1:'me',p2:'bot',state:newState('me','bot')};ROOM.linkVerified=!!(LINK.partner&&LINK.partner.id==='bot');if(!ROOM.linkVerified)ROOM.state.audience='friends';else ROOM.state.used=JSON.parse(JSON.stringify(cpl('bot').seen));botSay('bot','Hi! I am Fudge 🦊 Pick a game.');setTimeout(()=>{if(ROOM&&ROOM.state.phase==='lobby'){ROOM.state.picks={bot:'wyr'};}},2500);}
     else if(path==='/api/rooms'&&m==='POST'&&!body.friendId){ROOM={code:'DEMO01',p1:'me',p2:null,state:newState('me')};if(body.audience==='friends')ROOM.state.audience='friends';const r=ROOM;setTimeout(()=>{if(ROOM===r&&!r.state.players.includes('bot')){r.state.players.push('bot');r.state.scores.bot=0;r.p2='bot';botSay('bot','Hi! I am Fudge 🦊 I just joined with your code.');}},2500);}
     else{ROOM={code:'DEMO01',p1:'me',p2:'bot',state:newState('me','bot')};botSay('bot','Hi! I am Fudge 🦊 Pick a game.');setTimeout(()=>{if(ROOM&&ROOM.state.phase==='lobby'){ROOM.state.picks={bot:'wyr'};}},2500);}
     return ok({code:'DEMO01'},201);}
@@ -2787,7 +2843,7 @@ const mockFetch=async(url,opts={})=>{
     else if(act==='length')setLength(st,body);
     else if(act==='heat')setHeat(st,body);
     else if(act==='sips')setSips(st,body);
-    else if(act==='audience')setAudience(st,body);
+    else if(act==='audience')setAudience(st,body,ROOM);
     else if(act==='submit'){submit(st,ROOM,'me',body);afterRound();}
     else if(act==='next')nextCard(st,ROOM);
     else if(act==='chat'){MSGS.push({id:MSGS.length+1,userId:'me',text:cleanText(body.text),at:new Date().toISOString()});botSay(MSGS.length%2?'bot':'bot2',['Haha yes 😄','Tell me more…','Woof 🐕'][MSGS.length%3]);}
@@ -2806,7 +2862,8 @@ const UI = {
     choosePhoto: 'Upload photo', removePhoto: 'Remove', orEmoji: 'or pick an emoji', color: 'Color', language: 'Language',
     yourCode: 'Your friend code', addFriend: 'Add a friend', codePlaceholder: 'Friend code', add: 'Add',
     requests: 'Friend requests', accept: 'Accept', decline: 'Decline', friends: 'Friends',
-    noFriends: 'No friends yet. Share your code to play together.', play: 'Play', rooms: 'Your rooms',
+    noFriends: 'No friends yet. Share your code to play together.', play: 'Play', playAsFriends: 'Play as friends', rooms: 'Your rooms',
+    linkTitle: 'Link with your partner', linkIntro: 'Both of you confirm. Couples games, shared Sparks and your home unlock only for a confirmed pair. You can always play with friends without linking.', linkConfirm: 'Confirm', linkWaiting: 'Waiting for them to confirm', linkIncoming: 'Wants to link with you', linkOutgoing: 'Waiting', linkPlayedBefore: 'You played together before', linkThisIsMe: 'Confirm as my partner', linkPickFriend: 'Choose your partner', linkAsk: 'Send request', linkSent: 'Request sent', linkUnlink: 'Unlink', linkUnlinkBody: 'You keep everything you earned. Shared access stops until you both link again.',
     joinRoom: 'Join a room', roomCode: 'Room code', join: 'Join', newRoom: 'Start a new room', open: 'Open', noRooms: 'No rooms yet.',
     waitJoin: 'Waiting for the other player to join', shareCode: 'Share this code with them', copy: 'Copy code', copied: 'Copied',
     pickGame: 'Pick a game', whoPlays: "Who's playing?", partners: 'Couples 💞', friendsAud: 'Party 🎉', audHintC: 'Games for two, near or far.', audHintF: 'Games for friends, 2 to 8 players.', sweet: 'Sweet', spicy: 'Spicy 🌶', spiceHint: 'Spicy adds flirty prompts. Turn it off when friends play.',
@@ -2865,7 +2922,8 @@ const UI = {
     choosePhoto: 'Enviar foto', removePhoto: 'Remover', orEmoji: 'ou escolha um emoji', color: 'Cor', language: 'Idioma',
     yourCode: 'Seu código de amizade', addFriend: 'Adicionar amigo', codePlaceholder: 'Código de amizade', add: 'Adicionar',
     requests: 'Pedidos de amizade', accept: 'Aceitar', decline: 'Recusar', friends: 'Amigos',
-    noFriends: 'Nenhum amigo ainda. Compartilhe seu código para jogarem juntos.', play: 'Jogar', rooms: 'Suas salas',
+    noFriends: 'Nenhum amigo ainda. Compartilhe seu código para jogarem juntos.', play: 'Jogar', playAsFriends: 'Jogar como amigos', rooms: 'Suas salas',
+    linkTitle: 'Vincule-se ao seu parceiro', linkIntro: 'Os dois confirmam. Os jogos de casal, as Faíscas compartilhadas e a casa só abrem para um par confirmado. Você sempre pode jogar com amigos sem vincular.', linkConfirm: 'Confirmar', linkWaiting: 'Aguardando a confirmação', linkIncoming: 'Quer se vincular a você', linkOutgoing: 'Aguardando', linkPlayedBefore: 'Vocês já jogaram juntos', linkThisIsMe: 'Confirmar como meu parceiro', linkPickFriend: 'Escolha seu parceiro', linkAsk: 'Enviar pedido', linkSent: 'Pedido enviado', linkUnlink: 'Desvincular', linkUnlinkBody: 'Você mantém tudo que conquistou. O acesso compartilhado para até vocês se vincularem de novo.',
     joinRoom: 'Entrar numa sala', roomCode: 'Código da sala', join: 'Entrar', newRoom: 'Criar nova sala', open: 'Abrir', noRooms: 'Nenhuma sala ainda.',
     waitJoin: 'Esperando a outra pessoa entrar', shareCode: 'Compartilhe este código', copy: 'Copiar código', copied: 'Copiado',
     pickGame: 'Escolha um jogo', whoPlays: 'Quem está jogando?', partners: 'Casal 💞', friendsAud: 'Festa 🎉', audHintC: 'Jogos para dois, perto ou longe.', audHintF: 'Jogos para amigos, de 2 a 8 jogadores.', sweet: 'Fofo', spicy: 'Ousado 🌶', spiceHint: 'Ousado adiciona perguntas provocantes. Desligue quando amigos jogarem.',
@@ -3364,15 +3422,30 @@ function updateLibrary(el) {
   app.querySelectorAll('.entry').forEach(d=>{ d.open = open.includes(d.dataset.game); });
   app.querySelector(`[data-act="${el.dataset.act}"][data-v="${el.dataset.v}"]`)?.focus({preventScroll:true});
 }
-function partner() { const f = S.friends || []; return f.find((p) => p.id === localStorage.getItem('cg_partner')) || f[0] || null; }
+// Your partner is the person you are confirmed-linked with. Never a guess from the friends list.
+function partner() { return (S.link && S.link.link && S.link.link.partner) || null; }
 async function loadCouple() {
   const p = partner(); if (!p) { S.couple = null; return null; }
   const r = await api('GET', '/api/couple?with=' + encodeURIComponent(p.id));
   S.couple = r.couple; S.frames = r.couple.frames; return r.couple;
 }
+function linkCardHtml() {
+  const L = S.link, f = S.friends || [];
+  if (!L) return `<div class="card muted center">…</div>`;
+  const person = (p) => `${avatar(p)}<div class="grow"><b>${esc(p.name)}</b><div class="muted">${p.username ? '@' + esc(p.username) : t('yourCode').toLowerCase() + ' ' + esc(p.friendCode || '')}</div></div>`;
+  const incoming = L.incoming.map((x) => `<div class="card row">${person(x.partner)}<button class="sm" data-act="linkAccept" data-id="${x.partner.id}">${t('linkConfirm')}</button><button class="ghost sm" data-act="linkDecline" data-id="${x.partner.id}">✕</button></div>`).join('');
+  const outgoing = L.outgoing.map((x) => `<div class="card row">${person(x.partner)}<span class="muted">${t('linkWaiting')}</span><button class="ghost sm" data-act="linkDecline" data-id="${x.partner.id}">✕</button></div>`).join('');
+  const busy = new Set([...L.incoming, ...L.outgoing].map((x) => x.partner.id));
+  const sug = L.suggestions.filter((x) => !busy.has(x.partner.id)).map((x) => `<div class="card row">${person(x.partner)}<button class="sm" data-act="linkRequest" data-id="${x.partner.id}">${t('linkThisIsMe')}</button></div>`).join('');
+  const pick = f.filter((p) => !busy.has(p.id) && !L.suggestions.some((x) => x.partner.id === p.id)).map((p) => `<div class="card row">${person(p)}<button class="alt sm" data-act="linkRequest" data-id="${p.id}">${t('linkAsk')}</button></div>`).join('');
+  return `<div class="card hero center"><div style="font-size:40px">💌</div><b>${t('linkTitle')}</b><p class="muted">${t('linkIntro')}</p></div>
+    ${incoming ? `<div class="sectionTitle">${t('linkIncoming')}</div>${incoming}` : ''}${outgoing ? `<div class="sectionTitle">${t('linkOutgoing')}</div>${outgoing}` : ''}
+    ${sug ? `<div class="sectionTitle">${t('linkPlayedBefore')}</div>${sug}` : ''}
+    ${pick ? `<div class="sectionTitle">${t('linkPickFriend')}</div>${pick}` : (!incoming && !outgoing && !sug ? `<p class="muted center">${t('addPartnerBelow')}</p>` : '')}`;
+}
 function coupleHtml() {
-  const p = partner(), f = S.friends || [];
-  if (!p) return `<div class="card hero center"><div style="font-size:40px">💌</div><p>${t('noPartner')}</p><p class="muted">${t('addPartnerBelow')}</p></div>`;
+  const p = partner();
+  if (!p) return linkCardHtml();
   const c = S.couple; if (!c) return `<div class="card muted center">…</div>`;
   const d = c.daily;
   let daily;
@@ -3381,9 +3454,8 @@ function coupleHtml() {
   else daily = `<div class="bub"><small>${t('yourAns')}</small>${esc(d.mine)}</div><div class="bub"><small>${esc(p.name)}</small>${esc(d.theirs)}</div>
     <div class="row" style="margin-top:10px"><span class="muted grow">${c.doneToday ? t('dailyDone') : ''}</span><button class="alt sm" data-act="keepDaily">${t('keepIt')}</button></div>`;
   return `<div class="card hero">
-      ${f.length > 1 ? `<div class="pchips">${f.map((x) => `<button class="pchip ${x.id === p.id ? 'on' : ''}" data-act="pickPartner" data-id="${x.id}">${avatar(x, 'sm')}${esc(x.name)}</button>`).join('')}</div>` : ''}
       <div class="duo">${avatar(S.me, 'lg')}<span class="heart">💞</span>${avatar(p, 'lg')}</div>
-      <div class="center"><b>${t('youAnd', { name: esc(p.name) })}</b></div>
+      <div class="center"><b>${t('youAnd', { name: esc(p.name) })}</b> <button class="linkbtn" data-act="linkUnlink">${t('linkUnlink')}</button></div>
       <div class="stats"><div class="stat"><b>🔥 ${c.streak}</b><span>${t('streak')}</span></div><div class="stat"><b>✨ ${c.sparks}</b><span>${t('sparksL')}</span></div><div class="stat"><b>🧊 ${c.skipsLeft}</b><span>${t('skipsL')}</span></div></div>
     </div>
     <div class="card"><div class="sectionTitle" style="margin:0 0 4px">${t('todayQ')}</div><div class="qs">${esc(d.q)}</div>${daily}
@@ -3397,8 +3469,8 @@ function coupleHtml() {
 async function loadHome() {
   if (!S.me || H.v) return;
   try {
-    const [f, r] = await Promise.all([api('GET', '/api/friends'), api('GET', '/api/rooms')]);
-    S.friends = f.friends;
+    const [f, r, lk] = await Promise.all([api('GET', '/api/friends'), api('GET', '/api/rooms'), api('GET', '/api/partner')]);
+    S.friends = f.friends; S.link = lk;
     const q = (id) => document.getElementById(id); if (!q('rooms')) return;
     const put = (id, html) => { const el = q(id); if (el && el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; } };
     if (q('coupleBox') && !(document.activeElement && document.activeElement.id === 'dailyIn')) {
@@ -3414,7 +3486,7 @@ async function loadHome() {
     put('reqs', f.incoming.map((p) => `<div class="card row">${avatar(p)}<b class="grow">${esc(p.name)}</b>
       <button class="sm" data-act="accept" data-id="${p.id}">${t('accept')}</button><button class="ghost sm" data-act="decline" data-id="${p.id}">${t('decline')}</button></div>`).join(''));
     put('friends', f.friends.length ? f.friends.map((p) => `<div class="card row">${avatar(p)}<b class="grow">${esc(p.name)}</b>
-      <button class="alt sm" data-act="invite" data-id="${p.id}">${t('play')}</button></div>`).join('') : `<p class="muted" style="padding:0 4px">${t('noFriends')}</p>`);
+      <button class="alt sm" data-act="invite" data-id="${p.id}">${S.link && !S.link.link && [...S.link.incoming, ...S.link.outgoing].some((x) => x.partner.id === p.id) ? t('playAsFriends') : t('play')}</button></div>`).join('') : `<p class="muted" style="padding:0 4px">${t('noFriends')}</p>`);
     const invs = r.rooms.filter((x) => x.invite);
     put('invites', invs.map((x) => `<div class="card row invite">${x.invite.from ? avatar(x.invite.from) : ''}<div class="grow"><b>${t('invitedYou', { name: esc(x.invite.from ? x.invite.from.name : '') })}</b></div>
       <button class="sm" data-act="acceptInvite" data-code="${esc(x.code)}">${t('joinBtn')}</button><button class="ghost sm" data-act="declineInvite" data-code="${esc(x.code)}">✕</button></div>`).join(''));
@@ -3611,7 +3683,7 @@ function lobbyHtml(v) {
       <div class="seg seg3">${[0, 1, 2].map((h) => `<button class="${v.heat === h ? 'on' : ''}" ${host ? `data-act="heat" data-v="${h}"` : 'disabled'}>${t('heat' + h)}</button>`).join('')}</div>
       <p class="muted" style="margin:8px 0 12px">${t('heatHint' + v.heat)}</p>
       ${host ? `<div class="row wrap"><button class="chip btn ${v.sips ? 'on' : ''}" data-act="sips">${t('sips')}: ${v.sips ? '✓' : '✕'}</button>
-      ${v.private ? '' : `<button class="chip btn" data-act="audience" data-v="${party ? 'couple' : 'friends'}">${t('switchTo', { w: party ? t('worldCouple') : t('worldParty') })}</button>`}</div>`
+      ${v.private || (party && !v.couplesOk) ? '' : `<button class="chip btn" data-act="audience" data-v="${party ? 'couple' : 'friends'}">${t('switchTo', { w: party ? t('worldCouple') : t('worldParty') })}</button>`}</div>`
       : `<p class="muted" style="margin:0">${t('hostOnlyHeat', { name: hn })} · ${t('sips')}: ${v.sips ? '✓' : '✕'}</p>`}
       ${v.sips ? `<p class="muted" style="margin:8px 0 0">${t('sipsHint')}</p>` : ''}</div>
     <div class="box"><h3>${party ? t('shelfParty') : t('shelfCouple')}</h3>
@@ -3903,6 +3975,11 @@ const handlers = {
   async botsAdd() { try { const r = await api('POST', '/api/dev/bots', { action: 'add' }); toast('🤖 ' + r.bots.join(', ')); loadHome(); } catch (e) { toast(e.message); } },
   async botsRemove() { if (!confirm('Delete all test bots? Rooms they were in may get stuck.')) return; try { const r = await api('POST', '/api/dev/bots', { action: 'remove' }); toast('Removed ' + r.removed); loadHome(); } catch (e) { toast(e.message); } },
   async botsRoom() { try { const r = await api('POST', '/api/dev/bots', { action: 'room', code: S.code }); toast('🤖 +' + r.added); await poll(); } catch (e) { toast(e.message); } },
+  async linkRequest(el) { try { await api('POST', '/api/partner/request', { userId: el.dataset.id }); toast(t('linkSent')); } catch (e) { toast(e.message); } const b = document.getElementById('coupleBox'); if (b) b.dataset.h = ''; loadHome(); },
+  async linkAccept(el) { try { await api('POST', '/api/partner/accept', { userId: el.dataset.id }); } catch (e) { toast(e.message); } S.couple = null; const b = document.getElementById('coupleBox'); if (b) b.dataset.h = ''; loadHome(); },
+  async linkDecline(el) { try { await api('POST', '/api/partner/decline', { userId: el.dataset.id }); } catch (e) { toast(e.message); } const b = document.getElementById('coupleBox'); if (b) b.dataset.h = ''; loadHome(); },
+  linkUnlink() { confirmSheet(t('linkUnlink'), t('linkUnlinkBody'), [{ act: 'closeSheet', label: t('cancel'), cls: 'ghost' }, { act: 'linkUnlinkYes', label: t('linkUnlink'), cls: 'alt' }]); },
+  async linkUnlinkYes() { closeSheet(); try { await api('POST', '/api/partner/unlink', {}); } catch (e) { toast(e.message); } S.couple = null; const b = document.getElementById('coupleBox'); if (b) b.dataset.h = ''; loadHome(); },
   async hideRoom(el) { try { await api('POST', '/api/rooms/' + el.dataset.code + '/hide'); const b = document.getElementById('rooms'); if (b) b.dataset.h = ''; loadHome(); } catch (e) { toast(e.message); } },
   async declineInvite(el) { try { await api('POST', '/api/rooms/' + el.dataset.code + '/decline'); const b = document.getElementById('invites'); if (b) b.dataset.h = ''; loadHome(); } catch (e) { toast(e.message); } },
   async resendInvite() { const p = S.view && S.view.invitingId; if (!p) return; try { await api('POST', '/api/rooms', { friendId: p }); toast('💌'); } catch (e) { toast(e.message); } },

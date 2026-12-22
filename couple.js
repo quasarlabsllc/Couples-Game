@@ -53,7 +53,7 @@ const hash = (x) => { let h = 5381; for (const c of String(x)) h = ((h * 33) ^ c
 
 function fresh() {
   return { sparks: 60, streak: 0, best: 0, lastDay: null, skips: { week: 0, used: 0 }, daily: null, dailySeen: [],
-    owned: ['cozy', 'none'], placed: {}, theme: 'cozy', frames: {}, keeps: [], seen: {} };
+    owned: ['cozy', 'none'], placed: {}, theme: 'cozy', frames: {}, keeps: [], seen: {}, paid: [] };
 }
 function norm(s) { return Object.assign(fresh(), s || {}); }
 
@@ -101,16 +101,24 @@ function completeDay(s, day) {
   s.sparks += SPARKS.daily + (s.streak % 7 === 0 ? SPARKS.weekBonus : 0);
 }
 
-function addRound(s, used, earned) {
-  if (!Number.isSafeInteger(earned) || earned < 0) throw new Error('Invalid round reward');
-  s.sparks += earned;
-  if (used) {
-    for (const [mode, ids] of Object.entries(used)) {
-      const set = new Set(s.seen[mode] || []);
-      for (const id of ids) { set.delete(id); set.add(id); }
-      s.seen[mode] = [...set].slice(-500);
-    }
+// Seen cards and currency are separate: a room can remember what it played without touching anyone's balance.
+function markSeen(s, used) {
+  if (!used) return;
+  for (const [mode, ids] of Object.entries(used)) {
+    const set = new Set(s.seen[mode] || []);
+    for (const id of ids) { set.delete(id); set.add(id); }
+    s.seen[mode] = [...set].slice(-500);
   }
+}
+// Pays shared Sparks once per key (session id + round). A repeated key is ignored, so refreshes and retries never double-pay.
+function credit(s, key, earned) {
+  if (!Number.isSafeInteger(earned) || earned < 0) throw new Error('Invalid round reward');
+  s.paid = s.paid || [];
+  if (s.paid.includes(key)) return false;
+  s.sparks += earned;
+  s.paid.push(key);
+  if (s.paid.length > 300) s.paid.shift();
+  return true;
 }
 
 const err = (status, msg) => Object.assign(new Error(msg), { status });
@@ -163,4 +171,4 @@ function view(s, me, other, day, lang, pool, pairKey, names) {
   };
 }
 
-module.exports = { fresh, norm, today, view, answerDaily, addRound, buy, place, setTheme, setFrame, keep, unkeep, liveStreak, completeDay, ITEMS, THEMES, FRAMES, SLOTS, SPARKS };
+module.exports = { fresh, norm, today, view, answerDaily, markSeen, credit, buy, place, setTheme, setFrame, keep, unkeep, liveStreak, completeDay, ITEMS, THEMES, FRAMES, SLOTS, SPARKS };
