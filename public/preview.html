@@ -6051,6 +6051,14 @@ function renderStage(force) {
   el.innerHTML = gameHtml(v);
   if (changed) { const g = el.querySelector('.gamecard'); if (g) g.classList.add('enter'); }
   if (draft) { const nb = document.getElementById('writeIn'); if (nb) { nb.value = draft; if (focused) { nb.focus(); nb.setSelectionRange(draft.length, draft.length); } } }
+  // Demo only: Next stays locked briefly after a reveal (the server sends nextDelay; 0 on the live site).
+  const nextBtn = el.querySelector('[data-act=next]');
+  if (nextBtn && S.meta.nextDelay) {
+    const key = S.code + ':' + v.played + ':' + (v.card && v.card.id);
+    if (S.holdKey !== key) { S.holdKey = key; S.holdUntil = Date.now() + S.meta.nextDelay; }
+    const left = S.holdUntil - Date.now();
+    if (left > 0) { nextBtn.disabled = true; nextBtn.style.opacity = '.4'; setTimeout(() => { nextBtn.disabled = false; nextBtn.style.opacity = ''; }, left); }
+  }
   // keep the 👍/👎 choice visible after a redraw
   el.querySelectorAll('[data-act=vote]').forEach((b) => {
     const mine = S.voted && S.voted[b.dataset.id];

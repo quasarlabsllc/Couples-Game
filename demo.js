@@ -14,6 +14,8 @@ class Pool {
 }
 require.cache[require.resolve('pg')] = { id: 'pg', filename: 'pg', loaded: true, exports: { Pool } };
 process.env.DATABASE_URL = process.env.DATABASE_URL || 'mock';
+// Demo only: hold the Next button for a moment so each card can be rated.
+process.env.NEXT_DELAY_MS = process.env.NEXT_DELAY_MS || '5000';
 const { app } = require('./game-server.js');
 const PORT = process.env.PORT || 3000;
 require('http').createServer(app).listen(PORT, () => console.log('Demo server (in-memory database) on port ' + PORT));

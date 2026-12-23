@@ -1184,7 +1184,7 @@ async function handleApi(req, res, url) {
   if (method === 'GET' && pathname === '/api/meta') {
     const games = libraryGames();
     const variants = Object.entries(VARIANTS).map(([id, v]) => ({ id, of: v.of, icon: v.icon, color: v.color, name: v.name, desc: v.desc, players: v.players, minHeat: 0 }));
-    return send(res, 200, { avatars: AVATARS, colors: COLORS, games, variants, shelves: SHELVES });
+    return send(res, 200, { avatars: AVATARS, colors: COLORS, games, variants, shelves: SHELVES, nextDelay: Number(process.env.NEXT_DELAY_MS) || 0 });
   }
 
   if (method === 'POST' && pathname === '/api/signup') {
